@@ -4,7 +4,7 @@ set -Eeuo pipefail
 
 # ============================================================
 # OQARO OS 1.3.0 BUILD SYSTEM
-# Debian 13 Trixie | AMD64 / ARM64 | SYSTEMD
+# Debian 13 Trixie | AMD64 / ARM64 | KDE PLASMA | SYSTEMD
 # ============================================================
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +18,7 @@ DEBIAN_MIRROR="https://deb.debian.org/debian"
 DEBIAN_SECURITY="https://security.debian.org/debian-security"
 
 # ------------------------------------------------------------
-# ARCHITECTURE CONFIGURATION
+# ARCHITECTURE
 # ------------------------------------------------------------
 
 case "$ARCH" in
@@ -36,17 +36,13 @@ case "$ARCH" in
 esac
 
 # ------------------------------------------------------------
-# ROOT CHECK
+# ROOT AND VERSION
 # ------------------------------------------------------------
 
 if [[ "$EUID" -ne 0 ]]; then
     echo "ERROR: Run this script with sudo."
     exit 1
 fi
-
-# ------------------------------------------------------------
-# VERSION INFORMATION
-# ------------------------------------------------------------
 
 if [[ ! -s "$ROOT/VERSION" ]]; then
     echo "ERROR: VERSION file missing or empty."
@@ -58,16 +54,17 @@ VERSION_TAG="${VERSION//./_}"
 VERSION_TAG="${VERSION_TAG//-/_}"
 
 echo "=================================================="
-echo "             OQARO OS BUILD SYSTEM"
+echo "              OQARO OS BUILD SYSTEM"
 echo "=================================================="
 echo "Version      : $VERSION"
 echo "Architecture : $ARCH"
 echo "Distribution : Debian 13 Trixie"
+echo "Desktop      : KDE Plasma"
 echo "Init system  : systemd"
 echo "=================================================="
 
 # ------------------------------------------------------------
-# REQUIRED SOURCE VALIDATION
+# REQUIRED FILES
 # ------------------------------------------------------------
 
 REQUIRED_FILES=(
@@ -86,7 +83,7 @@ for item in "${REQUIRED_FILES[@]}"; do
 done
 
 # ------------------------------------------------------------
-# BUILD DEPENDENCIES
+# BUILD TOOLS
 # ------------------------------------------------------------
 
 for tool in lb debootstrap xorriso sha256sum; do
@@ -108,7 +105,7 @@ free -h
 echo "======================================"
 
 # ------------------------------------------------------------
-# STEP 1: SOURCE VALIDATION
+# STEP 1: PREFLIGHT
 # ------------------------------------------------------------
 
 echo
@@ -118,7 +115,7 @@ OQARO_PREFLIGHT_HOST=1 \
     bash "$ROOT/scripts/preflight-build.sh" "$ARCH"
 
 # ------------------------------------------------------------
-# STEP 2: WORKSPACE PREPARATION
+# STEP 2: CLEAN WORKSPACE
 # ------------------------------------------------------------
 
 echo
@@ -131,48 +128,42 @@ mkdir -p "$WORK"
 cp -a "$ROOT/config" "$WORK/config"
 
 # ------------------------------------------------------------
-# STEP 3: OQARO APPLICATIONS AND CHROOT POLICY
+# STEP 3: PRE-PACKAGE CHROOT CONFIGURATION
 # ------------------------------------------------------------
 
 echo
-echo "[3/10] Installing OQARO applications..."
+echo "[3/10] Preparing package installation environment..."
 
-INCLUDES_CHROOT="$WORK/config/includes.chroot"
+CONFIG="$WORK/config"
+BEFORE_PACKAGES="$CONFIG/includes.chroot_before_packages"
+INCLUDES_CHROOT="$CONFIG/includes.chroot"
 
+mkdir -p "$BEFORE_PACKAGES/usr/sbin"
+mkdir -p "$BEFORE_PACKAGES/etc/apt/sources.list.d"
 mkdir -p "$INCLUDES_CHROOT"
+mkdir -p "$CONFIG/hooks/live"
 
-bash "$ROOT/scripts/install-oqaro-apps.sh" \
-    "$INCLUDES_CHROOT"
+# ------------------------------------------------------------
+# Service policy BEFORE package installation
+# ------------------------------------------------------------
 
-# Prevent normal service-start requests during image configuration.
-# Services will start normally when the installed OS boots.
-
-mkdir -p "$INCLUDES_CHROOT/usr/sbin"
-
-cat > "$INCLUDES_CHROOT/usr/sbin/policy-rc.d" <<'POLICY_EOF'
+cat > "$BEFORE_PACKAGES/usr/sbin/policy-rc.d" <<'POLICY_EOF'
 #!/bin/sh
 
-# OQARO OS image build:
-# Do not start services inside the build chroot.
-# Services start normally after OQARO OS boots.
+# OQARO OS build policy.
+# Prevent package scripts from starting services during image creation.
+# This temporary file is removed before the final image is published.
 
 exit 101
 POLICY_EOF
 
-chmod 755 "$INCLUDES_CHROOT/usr/sbin/policy-rc.d"
+chmod 755 "$BEFORE_PACKAGES/usr/sbin/policy-rc.d"
 
 # ------------------------------------------------------------
-# STEP 4: DEBIAN SECURITY REPOSITORY
+# Debian security repository BEFORE package installation
 # ------------------------------------------------------------
 
-echo
-echo "[4/10] Configuring Debian security repository..."
-
-SECURITY_DIR="$INCLUDES_CHROOT/etc/apt/sources.list.d"
-
-mkdir -p "$SECURITY_DIR"
-
-cat > "$SECURITY_DIR/oqaro-security.sources" <<EOF
+cat > "$BEFORE_PACKAGES/etc/apt/sources.list.d/oqaro-security.sources" <<EOF
 Types: deb
 URIs: $DEBIAN_SECURITY
 Suites: trixie-security
@@ -180,61 +171,93 @@ Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 EOF
 
-mkdir -p "$WORK/config/package-lists"
+# ------------------------------------------------------------
+# OQARO applications
+# ------------------------------------------------------------
 
-printf '%s\n' "$KERNEL_PACKAGE" \
-    > "$WORK/config/package-lists/oqaro-kernel.list.chroot"
+echo "Installing OQARO applications..."
+
+bash "$ROOT/scripts/install-oqaro-apps.sh" \
+    "$INCLUDES_CHROOT"
 
 # ------------------------------------------------------------
-# STEP 5: SYSTEMD CONFIGURATION
+# STEP 4: KERNEL AND SYSTEMD PACKAGE CONFIGURATION
 # ------------------------------------------------------------
 
 echo
-echo "[5/10] Checking init-system configuration..."
+echo "[4/10] Configuring kernel and systemd..."
+
+mkdir -p "$CONFIG/package-lists"
+
+printf '%s\n' "$KERNEL_PACKAGE" \
+    > "$CONFIG/package-lists/oqaro-kernel.list.chroot"
 
 if grep -R -nE '^[[:space:]]*live-config-sysvinit([[:space:]]|$)' \
-    "$WORK/config/package-lists" 2>/dev/null; then
+    "$CONFIG/package-lists" 2>/dev/null; then
 
-    echo "ERROR: SysVinit backend found."
-    echo "Remove live-config-sysvinit."
+    echo "ERROR: SysVinit backend detected."
+    echo "Remove live-config-sysvinit from the package lists."
     exit 1
 fi
 
 if ! grep -R -qE '^[[:space:]]*live-config-systemd([[:space:]]|$)' \
-    "$WORK/config/package-lists"; then
-
-    echo "Adding Debian systemd Live backend..."
+    "$CONFIG/package-lists"; then
 
     printf '%s\n' live-config-systemd \
-        >> "$WORK/config/package-lists/oqaro-kernel.list.chroot"
+        >> "$CONFIG/package-lists/oqaro-kernel.list.chroot"
 fi
 
-echo "Systemd backend configuration passed."
+echo "Systemd configuration passed."
+
+# ------------------------------------------------------------
+# STEP 5: FINAL IMAGE CLEANUP HOOK
+# ------------------------------------------------------------
+
+echo
+echo "[5/10] Configuring final image cleanup hook..."
+
+HOOK="$CONFIG/hooks/live/9999-remove-build-policy.hook.chroot"
+
+cat > "$HOOK" <<'HOOK_EOF'
+#!/bin/sh
+set -e
+
+echo "OQARO: Removing temporary build service policy..."
+
+rm -f /usr/sbin/policy-rc.d
+
+if [ -e /usr/sbin/policy-rc.d ]; then
+    echo "ERROR: Temporary policy file still exists."
+    exit 1
+fi
+
+echo "OQARO: Build service policy removed."
+HOOK_EOF
+
+chmod 755 "$HOOK"
 
 # ------------------------------------------------------------
 # STEP 6: LIVE BUILD PREPARATION
 # ------------------------------------------------------------
 
 echo
-echo "[6/10] Preparing Live Build..."
+echo "[6/10] Preparing Debian Live Build..."
 
 rm -f \
-    "$WORK/config/binary" \
-    "$WORK/config/bootstrap" \
-    "$WORK/config/chroot" \
-    "$WORK/config/common" \
-    "$WORK/config/source"
+    "$CONFIG/binary" \
+    "$CONFIG/bootstrap" \
+    "$CONFIG/chroot" \
+    "$CONFIG/common" \
+    "$CONFIG/source"
 
 # ------------------------------------------------------------
-# DEBIAN CONTENTS INDEX COMPATIBILITY
+# Debian Contents index compatibility
 # ------------------------------------------------------------
 
 LIVE_BUILD_HELPER=""
 
 for directory in /usr/lib/live/build /usr/share/live/build; do
-
     if [[ -d "$directory" ]]; then
-
         LIVE_BUILD_HELPER="$(
             find "$directory" \
                 -type f \
@@ -244,7 +267,6 @@ for directory in /usr/lib/live/build /usr/share/live/build; do
 
         [[ -n "$LIVE_BUILD_HELPER" ]] && break
     fi
-
 done
 
 if [[ -z "$LIVE_BUILD_HELPER" ]]; then
@@ -300,32 +322,34 @@ lb config \
     --iso-volume "OQARO_OS_${VERSION_TAG}"
 
 echo
-echo "Verifying generated Live Build configuration..."
+echo "Checking Live Build configuration..."
 
-if ! grep -Fxq 'LB_INITSYSTEM="systemd"' "$WORK/config/common"; then
-
-    echo "ERROR: Live Build did not save systemd configuration."
-
-    grep -n 'LB_INITSYSTEM' "$WORK/config/common" || true
-
+if ! grep -Fxq 'LB_INITSYSTEM="systemd"' "$CONFIG/common"; then
+    echo "ERROR: Live Build systemd configuration was not saved."
+    grep -n 'LB_INITSYSTEM' "$CONFIG/common" || true
     exit 1
 fi
 
-echo "Confirmed: LB_INITSYSTEM=systemd"
+echo "Confirmed: systemd init system."
 
 if grep -R -nE 'trixie/updates|archive.ubuntu.com/ubuntu|debian//' \
-    "$WORK/config" 2>/dev/null; then
+    "$CONFIG" 2>/dev/null; then
 
     echo "ERROR: Incorrect repository configuration detected."
     exit 1
 fi
 
-echo "Repository configuration passed."
-
-if [[ ! -x "$INCLUDES_CHROOT/usr/sbin/policy-rc.d" ]]; then
-    echo "ERROR: policy-rc.d missing from includes.chroot."
+if [[ ! -x "$BEFORE_PACKAGES/usr/sbin/policy-rc.d" ]]; then
+    echo "ERROR: Pre-package service policy is missing."
     exit 1
 fi
+
+if [[ ! -x "$HOOK" ]]; then
+    echo "ERROR: Final cleanup hook is missing."
+    exit 1
+fi
+
+echo "Repository and hook configuration passed."
 
 # ------------------------------------------------------------
 # STEP 8: BUILD OQARO OS
@@ -336,8 +360,17 @@ echo "[8/10] Building OQARO OS..."
 echo "This stage may take several minutes."
 
 cd "$WORK"
-
 mkdir -p "$BUILD_DIR"
+
+# These variables help systemd-aware package scripts operate
+# without expecting a running system manager in the build chroot.
+
+export SYSTEMD_OFFLINE=1
+export DEBIAN_FRONTEND=noninteractive
+export DEBCONF_NONINTERACTIVE_SEEN=true
+
+echo "SYSTEMD_OFFLINE=$SYSTEMD_OFFLINE"
+echo "DEBIAN_FRONTEND=$DEBIAN_FRONTEND"
 
 set +e
 
@@ -355,62 +388,51 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
 
     echo
     echo "=================================================="
-    echo "                 BUILD FAILED"
+    echo "                OQARO BUILD FAILED"
     echo "=================================================="
 
-    echo "Exit code : $BUILD_STATUS"
-    echo "Build log : $LOG"
+    echo "Exit code: $BUILD_STATUS"
+    echo "Log file : $LOG"
 
     echo
-    echo "========== LAST 250 BUILD LOG LINES =========="
+    echo "========== LAST 300 BUILD LOG LINES =========="
 
-    if [[ -f "$LOG" ]]; then
-        tail -n 250 "$LOG"
-    else
-        echo "Build log was not created."
-    fi
+    tail -n 300 "$LOG" || true
 
     echo
-    echo "========== DBUS / SYSTEMD ERROR CONTEXT =========="
+    echo "========== SYSTEMD / DBUS CONTEXT =========="
 
-    if [[ -f "$LOG" ]]; then
-
-        grep -ni -B 15 -A 25 \
-            -E 'Failed to connect to system scope bus|Failed to open connection to "system" message bus|system_bus_socket|systemctl.*failed' \
-            "$LOG" | tail -n 180 || true
-
-    fi
+    grep -ni -B 20 -A 30 \
+        -E 'system scope bus|system_bus_socket|Failed to open connection|systemctl.*failed' \
+        "$LOG" | tail -n 200 || true
 
     echo
-    echo "========== RELEVANT ERROR MESSAGES =========="
+    echo "========== DPKG ERRORS =========="
 
-    if [[ -f "$LOG" ]]; then
-
-        grep -niE \
-            'error:|fatal:|failed|no space left|out of memory|cannot allocate|unable to locate|404 not found|dependency problems|returned error|sub-process .* returned' \
-            "$LOG" | tail -n 100 || true
-
-    fi
+    grep -ni -B 15 -A 25 \
+        -E 'dpkg: error|E: Sub-process|returned error|dependency problems|unmet dependencies|post-installation script returned error|error processing package' \
+        "$LOG" | tail -n 200 || true
 
     echo
-    echo "========== RUNNER DISK SPACE =========="
+    echo "========== DISK SPACE =========="
 
     df -h
     df -i
 
     echo
-    echo "========== RUNNER MEMORY =========="
+    echo "========== MEMORY =========="
 
     free -h
 
     echo
     echo "========== BUILD DIRECTORY SIZE =========="
 
-    du -sh "$WORK" 2>/dev/null || true
-    du -sh "$BUILD_DIR" 2>/dev/null || true
+    du -sh "$WORK" "$BUILD_DIR" 2>/dev/null || true
 
     echo
-    echo "========== END BUILD DIAGNOSTICS =========="
+    echo "=================================================="
+    echo "OQARO BUILD FAILED - SEE DIAGNOSTICS ABOVE"
+    echo "=================================================="
 
     exit "$BUILD_STATUS"
 fi
@@ -429,12 +451,9 @@ IMAGES=("$WORK"/*.iso)
 shopt -u nullglob
 
 if [[ "${#IMAGES[@]}" -ne 1 ]]; then
-
     echo "ERROR: Expected exactly one ISO."
     echo "Found: ${#IMAGES[@]}"
-
     printf '%s\n' "${IMAGES[@]}"
-
     exit 1
 fi
 
@@ -450,6 +469,24 @@ cp "$SOURCE_ISO" "$TEMP_TARGET"
 if [[ ! -s "$TEMP_TARGET" ]]; then
     echo "ERROR: Generated ISO is empty."
     exit 1
+fi
+
+# Ensure the temporary build policy was not included in the image.
+if xorriso -osirrox on -indev "$TEMP_TARGET" \
+    -extract /live/filesystem.squashfs "$WORK/filesystem-check.squashfs" \
+    >/dev/null 2>&1; then
+
+    if command -v unsquashfs >/dev/null 2>&1; then
+        if unsquashfs -ll "$WORK/filesystem-check.squashfs" 2>/dev/null \
+            | grep -q 'usr/sbin/policy-rc.d'; then
+
+            echo "ERROR: Temporary policy-rc.d is present in the final filesystem."
+            rm -f "$TEMP_TARGET" "$WORK/filesystem-check.squashfs"
+            exit 1
+        fi
+    fi
+
+    rm -f "$WORK/filesystem-check.squashfs"
 fi
 
 bash "$ROOT/scripts/verify-iso.sh" "$TEMP_TARGET"
