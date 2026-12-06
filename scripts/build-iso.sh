@@ -18,7 +18,7 @@ DEBIAN_MIRROR="https://deb.debian.org/debian"
 DEBIAN_SECURITY="https://security.debian.org/debian-security"
 
 # ------------------------------------------------------------
-# Architecture configuration
+# ARCHITECTURE CONFIGURATION
 # ------------------------------------------------------------
 
 case "$ARCH" in
@@ -36,7 +36,7 @@ case "$ARCH" in
 esac
 
 # ------------------------------------------------------------
-# Root check
+# ROOT CHECK
 # ------------------------------------------------------------
 
 if [[ "$EUID" -ne 0 ]]; then
@@ -45,7 +45,7 @@ if [[ "$EUID" -ne 0 ]]; then
 fi
 
 # ------------------------------------------------------------
-# Version information
+# VERSION INFORMATION
 # ------------------------------------------------------------
 
 if [[ ! -s "$ROOT/VERSION" ]]; then
@@ -67,7 +67,7 @@ echo "Init system  : systemd"
 echo "=================================================="
 
 # ------------------------------------------------------------
-# Required source validation
+# REQUIRED SOURCE VALIDATION
 # ------------------------------------------------------------
 
 REQUIRED_FILES=(
@@ -86,7 +86,7 @@ for item in "${REQUIRED_FILES[@]}"; do
 done
 
 # ------------------------------------------------------------
-# Build dependencies
+# BUILD DEPENDENCIES
 # ------------------------------------------------------------
 
 for tool in lb debootstrap xorriso sha256sum; do
@@ -97,17 +97,18 @@ for tool in lb debootstrap xorriso sha256sum; do
 done
 
 # ------------------------------------------------------------
-# Initial diagnostics
+# INITIAL DIAGNOSTICS
 # ------------------------------------------------------------
 
 echo
 echo "========== RUNNER RESOURCES =========="
 df -h
+df -i
 free -h
 echo "======================================"
 
 # ------------------------------------------------------------
-# STEP 1: Source validation
+# STEP 1: SOURCE VALIDATION
 # ------------------------------------------------------------
 
 echo
@@ -117,7 +118,7 @@ OQARO_PREFLIGHT_HOST=1 \
     bash "$ROOT/scripts/preflight-build.sh" "$ARCH"
 
 # ------------------------------------------------------------
-# STEP 2: Workspace preparation
+# STEP 2: WORKSPACE PREPARATION
 # ------------------------------------------------------------
 
 echo
@@ -130,25 +131,44 @@ mkdir -p "$WORK"
 cp -a "$ROOT/config" "$WORK/config"
 
 # ------------------------------------------------------------
-# STEP 3: OQARO applications
+# STEP 3: OQARO APPLICATIONS AND CHROOT POLICY
 # ------------------------------------------------------------
 
 echo
 echo "[3/10] Installing OQARO applications..."
 
-mkdir -p "$WORK/config/includes.chroot"
+INCLUDES_CHROOT="$WORK/config/includes.chroot"
+
+mkdir -p "$INCLUDES_CHROOT"
 
 bash "$ROOT/scripts/install-oqaro-apps.sh" \
-    "$WORK/config/includes.chroot"
+    "$INCLUDES_CHROOT"
+
+# Prevent normal service-start requests during image configuration.
+# Services will start normally when the installed OS boots.
+
+mkdir -p "$INCLUDES_CHROOT/usr/sbin"
+
+cat > "$INCLUDES_CHROOT/usr/sbin/policy-rc.d" <<'POLICY_EOF'
+#!/bin/sh
+
+# OQARO OS image build:
+# Do not start services inside the build chroot.
+# Services start normally after OQARO OS boots.
+
+exit 101
+POLICY_EOF
+
+chmod 755 "$INCLUDES_CHROOT/usr/sbin/policy-rc.d"
 
 # ------------------------------------------------------------
-# STEP 4: Debian security repository
+# STEP 4: DEBIAN SECURITY REPOSITORY
 # ------------------------------------------------------------
 
 echo
 echo "[4/10] Configuring Debian security repository..."
 
-SECURITY_DIR="$WORK/config/includes.chroot/etc/apt/sources.list.d"
+SECURITY_DIR="$INCLUDES_CHROOT/etc/apt/sources.list.d"
 
 mkdir -p "$SECURITY_DIR"
 
@@ -166,16 +186,16 @@ printf '%s\n' "$KERNEL_PACKAGE" \
     > "$WORK/config/package-lists/oqaro-kernel.list.chroot"
 
 # ------------------------------------------------------------
-# STEP 5: systemd configuration
+# STEP 5: SYSTEMD CONFIGURATION
 # ------------------------------------------------------------
 
 echo
-echo "[5/10] Checking init-system package configuration..."
+echo "[5/10] Checking init-system configuration..."
 
 if grep -R -nE '^[[:space:]]*live-config-sysvinit([[:space:]]|$)' \
     "$WORK/config/package-lists" 2>/dev/null; then
 
-    echo "ERROR: SysVinit backend found in package lists."
+    echo "ERROR: SysVinit backend found."
     echo "Remove live-config-sysvinit."
     exit 1
 fi
@@ -192,7 +212,7 @@ fi
 echo "Systemd backend configuration passed."
 
 # ------------------------------------------------------------
-# STEP 6: Live Build preparation
+# STEP 6: LIVE BUILD PREPARATION
 # ------------------------------------------------------------
 
 echo
@@ -206,7 +226,7 @@ rm -f \
     "$WORK/config/source"
 
 # ------------------------------------------------------------
-# Debian Contents index compatibility
+# DEBIAN CONTENTS INDEX COMPATIBILITY
 # ------------------------------------------------------------
 
 LIVE_BUILD_HELPER=""
@@ -244,13 +264,14 @@ if ! grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-' \
     "$LIVE_BUILD_HELPER"; then
 
     echo "ERROR: Debian Contents index compatibility check failed."
+    echo "Helper: $LIVE_BUILD_HELPER"
     exit 1
 fi
 
 echo "Live Build helper checked."
 
 # ------------------------------------------------------------
-# STEP 7: Live Build configuration
+# STEP 7: LIVE BUILD CONFIGURATION
 # ------------------------------------------------------------
 
 echo
@@ -301,8 +322,13 @@ fi
 
 echo "Repository configuration passed."
 
+if [[ ! -x "$INCLUDES_CHROOT/usr/sbin/policy-rc.d" ]]; then
+    echo "ERROR: policy-rc.d missing from includes.chroot."
+    exit 1
+fi
+
 # ------------------------------------------------------------
-# STEP 8: Build OQARO OS
+# STEP 8: BUILD OQARO OS
 # ------------------------------------------------------------
 
 echo
@@ -322,7 +348,7 @@ BUILD_STATUS=${PIPESTATUS[0]}
 set -e
 
 # ------------------------------------------------------------
-# Enhanced build failure diagnostics
+# BUILD FAILURE DIAGNOSTICS
 # ------------------------------------------------------------
 
 if [[ "$BUILD_STATUS" -ne 0 ]]; then
@@ -336,18 +362,41 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
     echo "Build log : $LOG"
 
     echo
-    echo "========== LAST 150 BUILD LOG LINES =========="
+    echo "========== LAST 250 BUILD LOG LINES =========="
 
     if [[ -f "$LOG" ]]; then
-        tail -n 150 "$LOG"
+        tail -n 250 "$LOG"
     else
         echo "Build log was not created."
+    fi
+
+    echo
+    echo "========== DBUS / SYSTEMD ERROR CONTEXT =========="
+
+    if [[ -f "$LOG" ]]; then
+
+        grep -ni -B 15 -A 25 \
+            -E 'Failed to connect to system scope bus|Failed to open connection to "system" message bus|system_bus_socket|systemctl.*failed' \
+            "$LOG" | tail -n 180 || true
+
+    fi
+
+    echo
+    echo "========== RELEVANT ERROR MESSAGES =========="
+
+    if [[ -f "$LOG" ]]; then
+
+        grep -niE \
+            'error:|fatal:|failed|no space left|out of memory|cannot allocate|unable to locate|404 not found|dependency problems|returned error|sub-process .* returned' \
+            "$LOG" | tail -n 100 || true
+
     fi
 
     echo
     echo "========== RUNNER DISK SPACE =========="
 
     df -h
+    df -i
 
     echo
     echo "========== RUNNER MEMORY =========="
@@ -361,24 +410,13 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
     du -sh "$BUILD_DIR" 2>/dev/null || true
 
     echo
-    echo "========== RELEVANT ERROR MESSAGES =========="
-
-    if [[ -f "$LOG" ]]; then
-
-        grep -niE \
-            'error:|fatal:|failed|no space left|out of memory|cannot allocate|unable to locate|404 not found|dependency problems' \
-            "$LOG" | tail -n 60 || true
-
-    fi
-
-    echo
     echo "========== END BUILD DIAGNOSTICS =========="
 
     exit "$BUILD_STATUS"
 fi
 
 # ------------------------------------------------------------
-# STEP 9: Locate and verify ISO
+# STEP 9: LOCATE AND VERIFY ISO
 # ------------------------------------------------------------
 
 echo
@@ -419,7 +457,7 @@ bash "$ROOT/scripts/verify-iso.sh" "$TEMP_TARGET"
 xorriso -indev "$TEMP_TARGET" -report_el_torito plain
 
 # ------------------------------------------------------------
-# STEP 10: Publish ISO
+# STEP 10: PUBLISH ISO
 # ------------------------------------------------------------
 
 echo
