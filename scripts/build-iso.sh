@@ -9,68 +9,53 @@ BUILD_DIR="$ROOT/build"
 WORK="$BUILD_DIR/work-$ARCH"
 LOG="$BUILD_DIR/build-$ARCH.log"
 
-# Do not add trailing slashes to these mirror URLs.
 DEBIAN_MIRROR="https://deb.debian.org/debian"
 DEBIAN_SECURITY="https://security.debian.org/debian-security"
 
 case "$ARCH" in
-    amd64)
-        KERNEL_PACKAGE="linux-image-amd64"
-        ;;
-    arm64)
-        KERNEL_PACKAGE="linux-image-arm64"
-        ;;
+    amd64) KERNEL_PACKAGE="linux-image-amd64" ;;
+    arm64) KERNEL_PACKAGE="linux-image-arm64" ;;
     *)
         echo "ERROR: Unsupported architecture: $ARCH"
-        echo "Usage: sudo bash scripts/build-iso.sh [amd64|arm64]"
         exit 2
         ;;
 esac
 
 if [[ "$EUID" -ne 0 ]]; then
-    echo "ERROR: Root privileges are required."
-    echo "Run: sudo bash scripts/build-iso.sh $ARCH"
+    echo "ERROR: Run this script with sudo."
     exit 1
 fi
 
 echo "=================================================="
 echo "             OQARO OS BUILD SYSTEM"
 echo "=================================================="
+echo "Version      : $(tr -d '[:space:]' < "$ROOT/VERSION")"
 echo "Architecture : $ARCH"
-echo "Source       : $ROOT"
 echo "Distribution : Debian 13 Trixie"
+echo "Init system  : systemd"
 echo "=================================================="
 
-if [[ ! -s "$ROOT/VERSION" ]]; then
-    echo "ERROR: VERSION file is missing or empty."
-    exit 1
-fi
-
-VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
-VERSION_TAG="${VERSION//./_}"
-VERSION_TAG="${VERSION_TAG//-/_}"
-
-echo "Version      : $VERSION"
-
-for tool in lb debootstrap xorriso sha256sum; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "ERROR: Required build tool is missing: $tool"
+for item in \
+    "$ROOT/VERSION" \
+    "$ROOT/scripts/preflight-build.sh" \
+    "$ROOT/scripts/install-oqaro-apps.sh" \
+    "$ROOT/scripts/verify-iso.sh" \
+    "$ROOT/config/package-lists/oqaro-desktop.list.chroot"; do
+    if [[ ! -e "$item" ]]; then
+        echo "ERROR: Required source missing: $item"
         exit 1
     fi
 done
 
-REQUIRED_FILES=(
-    "scripts/preflight-build.sh"
-    "scripts/install-oqaro-apps.sh"
-    "scripts/verify-iso.sh"
-    "config/package-lists"
-)
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+VERSION_TAG="${VERSION//./_}"
+VERSION_TAG="${VERSION//-/_}"
 
-for item in "${REQUIRED_FILES[@]}"; do
-    if [[ ! -e "$ROOT/$item" ]]; then
-        echo "ERROR: Missing required source: $item"
+for tool in lb debootstrap xorriso sha256sum; do
+    command -v "$tool" >/dev/null 2>&1 || {
+        echo "ERROR: Missing build tool: $tool"
         exit 1
-    fi
+    }
 done
 
 echo
@@ -85,7 +70,6 @@ echo "[2/10] Preparing clean build workspace..."
 mkdir -p "$BUILD_DIR"
 rm -rf "$WORK"
 mkdir -p "$WORK"
-
 cp -a "$ROOT/config" "$WORK/config"
 
 echo
@@ -97,10 +81,9 @@ bash "$ROOT/scripts/install-oqaro-apps.sh" \
     "$WORK/config/includes.chroot"
 
 echo
-echo "[4/10] Configuring Debian Trixie security updates..."
+echo "[4/10] Configuring Debian security repository..."
 
 SECURITY_DIR="$WORK/config/includes.chroot/etc/apt/sources.list.d"
-
 mkdir -p "$SECURITY_DIR"
 
 cat > "$SECURITY_DIR/oqaro-security.sources" <<EOF
@@ -117,8 +100,37 @@ printf '%s\n' "$KERNEL_PACKAGE" \
     > "$WORK/config/package-lists/oqaro-kernel.list.chroot"
 
 echo
-echo "[5/10] Applying Debian Live Build compatibility fix..."
+echo "[5/10] Checking init-system package configuration..."
 
+if grep -R -nE '^[[:space:]]*live-config-sysvinit([[:space:]]|$)' \
+    "$WORK/config/package-lists" 2>/dev/null; then
+    echo "ERROR: SysVinit Live backend explicitly appears in package lists."
+    echo "Remove live-config-sysvinit from the package lists."
+    exit 1
+fi
+
+if ! grep -R -qE '^[[:space:]]*live-config-systemd([[:space:]]|$)' \
+    "$WORK/config/package-lists"; then
+    echo "Adding the Debian systemd Live backend..."
+    printf '%s\n' live-config-systemd \
+        >> "$WORK/config/package-lists/oqaro-kernel.list.chroot"
+fi
+
+echo "Systemd backend package configuration passed."
+
+echo
+echo "[6/10] Preparing Live Build..."
+
+# Remove previous generated configuration so that all settings
+# are regenerated consistently.
+rm -f \
+    "$WORK/config/binary" \
+    "$WORK/config/bootstrap" \
+    "$WORK/config/chroot" \
+    "$WORK/config/common" \
+    "$WORK/config/source"
+
+# Locate the Debian Live Build kernel helper.
 LIVE_BUILD_HELPER=""
 
 for directory in /usr/lib/live/build /usr/share/live/build; do
@@ -127,50 +139,34 @@ for directory in /usr/lib/live/build /usr/share/live/build; do
             find "$directory" -type f \
                 -name "lb_chroot_linux-image" -print -quit
         )"
-
-        if [[ -n "$LIVE_BUILD_HELPER" ]]; then
-            break
-        fi
+        [[ -n "$LIVE_BUILD_HELPER" ]] && break
     fi
 done
 
-if [[ -z "$LIVE_BUILD_HELPER" || ! -f "$LIVE_BUILD_HELPER" ]]; then
-    echo "ERROR: Could not locate lb_chroot_linux-image."
-    echo "Check that the live-build package is installed."
+if [[ -z "$LIVE_BUILD_HELPER" ]]; then
+    echo "ERROR: Cannot locate lb_chroot_linux-image."
     exit 1
 fi
 
+# Correct the Debian Contents index path if this version of
+# Live Build requests it outside the archive component.
 if grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/Contents-' \
     "$LIVE_BUILD_HELPER"; then
-
     sed -i \
         's|/dists/${LB_PARENT_DISTRIBUTION}/Contents-|/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-|g' \
         "$LIVE_BUILD_HELPER"
-
 fi
 
 if ! grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-' \
     "$LIVE_BUILD_HELPER"; then
-    echo "ERROR: Could not apply Debian Contents index compatibility fix."
-    echo "Helper: $LIVE_BUILD_HELPER"
+    echo "ERROR: Debian Contents index compatibility check failed."
     exit 1
 fi
 
-echo "Patched helper: $LIVE_BUILD_HELPER"
-echo "Debian Contents index will use the main component."
+echo "Live Build helper checked."
 
 echo
-echo "Cleaning previous Live Build configuration..."
-
-rm -f \
-    "$WORK/config/binary" \
-    "$WORK/config/bootstrap" \
-    "$WORK/config/chroot" \
-    "$WORK/config/common" \
-    "$WORK/config/source"
-
-echo
-echo "[6/10] Configuring Debian 13 Live Build..."
+echo "[7/10] Configuring Debian 13 Live Build..."
 
 cd "$WORK"
 
@@ -178,6 +174,7 @@ lb config \
     --ignore-system-defaults \
     --mode debian \
     --distribution trixie \
+    --initsystem systemd \
     --architectures "$ARCH" \
     --archive-areas "main contrib non-free non-free-firmware" \
     --mirror-bootstrap "$DEBIAN_MIRROR" \
@@ -193,30 +190,31 @@ lb config \
     --iso-publisher "OQARO" \
     --iso-volume "OQARO_OS_${VERSION_TAG}"
 
-echo "Live Build configuration completed."
-
 echo
-echo "Checking repository configuration..."
+echo "Verifying generated Live Build configuration..."
+
+if ! grep -Fxq 'LB_INITSYSTEM="systemd"' "$WORK/config/common"; then
+    echo "ERROR: Live Build did not save systemd as the init system."
+    echo "Generated configuration:"
+    grep -n 'LB_INITSYSTEM' "$WORK/config/common" || true
+    exit 1
+fi
+
+echo "Confirmed: LB_INITSYSTEM=systemd"
 
 if grep -R -nE 'trixie/updates|archive.ubuntu.com/ubuntu|debian//' \
     "$WORK/config" 2>/dev/null; then
-    echo "ERROR: An outdated or incorrect repository was detected."
+    echo "ERROR: Incorrect repository configuration detected."
     exit 1
 fi
 
-if [[ ! -s "$SECURITY_DIR/oqaro-security.sources" ]]; then
-    echo "ERROR: OQARO security repository configuration is missing."
-    exit 1
-fi
-
-echo "Debian repository configuration passed."
+echo "Repository configuration passed."
 
 echo
-echo "[7/10] Building OQARO OS..."
-
-echo "This stage may take several minutes."
+echo "[8/10] Building OQARO OS..."
 
 cd "$WORK"
+mkdir -p "$BUILD_DIR"
 
 set +e
 lb build 2>&1 | tee "$LOG"
@@ -234,19 +232,14 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
 fi
 
 echo
-echo "[8/10] Locating generated ISO..."
+echo "[9/10] Locating and verifying generated ISO..."
 
 shopt -s nullglob
 IMAGES=("$WORK"/*.iso)
 shopt -u nullglob
 
-if [[ "${#IMAGES[@]}" -eq 0 ]]; then
-    echo "ERROR: Live Build completed but no ISO was found."
-    exit 1
-fi
-
-if [[ "${#IMAGES[@]}" -gt 1 ]]; then
-    echo "ERROR: Multiple ISO files found. Refusing to select one."
+if [[ "${#IMAGES[@]}" -ne 1 ]]; then
+    echo "ERROR: Expected exactly one ISO; found ${#IMAGES[@]}."
     printf '%s\n' "${IMAGES[@]}"
     exit 1
 fi
@@ -263,36 +256,26 @@ if [[ ! -s "$TEMP_TARGET" ]]; then
     exit 1
 fi
 
-echo
-echo "[9/10] Verifying OQARO ISO..."
-
 bash "$ROOT/scripts/verify-iso.sh" "$TEMP_TARGET"
 
-if ! xorriso -indev "$TEMP_TARGET" -report_el_torito plain; then
-    echo "ERROR: ISO boot catalogue verification failed."
-    exit 1
-fi
+xorriso -indev "$TEMP_TARGET" -report_el_torito plain
 
 echo
-echo "[10/10] Publishing build artifact..."
+echo "[10/10] Publishing ISO and checksum..."
 
 mv "$TEMP_TARGET" "$TARGET"
-
 sha256sum "$TARGET" > "$TARGET.sha256"
 
 echo
 echo "=================================================="
 echo "             OQARO OS BUILD COMPLETE"
 echo "=================================================="
-echo
-echo "Release      : $VERSION"
+echo "Version      : $VERSION"
 echo "Architecture : $ARCH"
-echo "Base         : Debian 13 Trixie"
+echo "Init system  : systemd"
 echo "ISO          : $TARGET"
 echo "Checksum     : $TARGET.sha256"
 echo "Build log    : $LOG"
-echo
-ls -lh "$TARGET" "$TARGET.sha256"
-echo
-echo "ISO build and verification stages completed."
 echo "=================================================="
+
+ls -lh "$TARGET" "$TARGET.sha256"
