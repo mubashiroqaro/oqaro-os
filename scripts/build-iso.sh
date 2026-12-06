@@ -4,8 +4,9 @@ set -Eeuo pipefail
 
 # ============================================================
 # OQARO OS - COMPLETE ISO BUILD SYSTEM
-# Version: 1.3.0 Cloud Preview
-# Target: Debian 13 Trixie / AMD64
+# Release: 1.3.0 Cloud Preview
+# Base: Debian GNU/Linux 13 Trixie
+# Target: AMD64 / x86_64
 # ============================================================
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,8 +16,11 @@ BUILD_DIR="$ROOT/build"
 WORK="$BUILD_DIR/work-$ARCH"
 LOG="$BUILD_DIR/build-$ARCH.log"
 
+DEBIAN_MIRROR="https://deb.debian.org/debian/"
+DEBIAN_SECURITY="https://security.debian.org/debian-security"
+
 # ------------------------------------------------------------
-# Architecture validation
+# Architecture configuration
 # ------------------------------------------------------------
 
 case "$ARCH" in
@@ -34,101 +38,90 @@ case "$ARCH" in
 esac
 
 # ------------------------------------------------------------
-# Root validation
+# Root permissions
 # ------------------------------------------------------------
 
 if [[ "$EUID" -ne 0 ]]; then
-    echo "ERROR: This build must run as root."
+    echo "ERROR: Root privileges are required."
     echo "Run: sudo bash scripts/build-iso.sh $ARCH"
     exit 1
 fi
 
 # ------------------------------------------------------------
-# Source validation
+# Header
 # ------------------------------------------------------------
 
-echo "=========================================="
-echo "       OQARO OS ISO BUILD SYSTEM"
-echo "=========================================="
-echo "Architecture: $ARCH"
-echo "Source: $ROOT"
+echo "=================================================="
+echo "             OQARO OS BUILD SYSTEM"
+echo "=================================================="
+echo "Architecture : $ARCH"
+echo "Source       : $ROOT"
+echo "Distribution : Debian 13 Trixie"
+echo "=================================================="
 
-if [[ ! -f "$ROOT/VERSION" ]]; then
-    echo "ERROR: VERSION file is missing."
+# ------------------------------------------------------------
+# Version
+# ------------------------------------------------------------
+
+if [[ ! -s "$ROOT/VERSION" ]]; then
+    echo "ERROR: VERSION file is missing or empty."
     exit 1
 fi
 
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 
-if [[ -z "$VERSION" ]]; then
-    echo "ERROR: VERSION file is empty."
-    exit 1
-fi
-
 VERSION_TAG="${VERSION//./_}"
 VERSION_TAG="${VERSION_TAG//-/_}"
 
-echo "Version: $VERSION"
+echo "Version      : $VERSION"
 
 # ------------------------------------------------------------
-# Required tools
+# Required commands
 # ------------------------------------------------------------
 
 for tool in lb debootstrap xorriso sha256sum; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "ERROR: Required tool missing: $tool"
+        echo "ERROR: Required build tool is missing: $tool"
         exit 1
     fi
 done
 
 # ------------------------------------------------------------
-# Required source directories
+# Required source files
 # ------------------------------------------------------------
 
-for directory in \
-    "$ROOT/config" \
-    "$ROOT/config/package-lists" \
-    "$ROOT/scripts"
-do
-    if [[ ! -d "$directory" ]]; then
-        echo "ERROR: Required directory missing: $directory"
+REQUIRED_FILES=(
+    "scripts/preflight-build.sh"
+    "scripts/install-oqaro-apps.sh"
+    "scripts/verify-iso.sh"
+    "config/package-lists"
+)
+
+for item in "${REQUIRED_FILES[@]}"; do
+    if [[ ! -e "$ROOT/$item" ]]; then
+        echo "ERROR: Missing required source: $item"
         exit 1
     fi
 done
 
-if [[ ! -f "$ROOT/scripts/preflight-build.sh" ]]; then
-    echo "ERROR: preflight-build.sh is missing."
-    exit 1
-fi
-
-if [[ ! -f "$ROOT/scripts/install-oqaro-apps.sh" ]]; then
-    echo "ERROR: install-oqaro-apps.sh is missing."
-    exit 1
-fi
-
-if [[ ! -f "$ROOT/scripts/verify-iso.sh" ]]; then
-    echo "ERROR: verify-iso.sh is missing."
-    exit 1
-fi
-
 # ------------------------------------------------------------
-# Preflight
+# Source preflight
 # ------------------------------------------------------------
 
 echo
-echo "Running OQARO source preflight..."
+echo "[1/9] Validating OQARO source..."
 
 OQARO_PREFLIGHT_HOST=1 \
     bash "$ROOT/scripts/preflight-build.sh" "$ARCH"
 
 # ------------------------------------------------------------
-# Prepare build workspace
+# Prepare workspace
 # ------------------------------------------------------------
 
-mkdir -p "$BUILD_DIR"
-
 echo
-echo "Preparing clean build workspace..."
+echo "[2/9] Preparing clean build workspace..."
+
+mkdir -p "$BUILD_DIR"
 
 rm -rf "$WORK"
 mkdir -p "$WORK"
@@ -140,7 +133,7 @@ cp -a "$ROOT/config" "$WORK/config"
 # ------------------------------------------------------------
 
 echo
-echo "Installing OQARO application configuration..."
+echo "[3/9] Installing OQARO applications..."
 
 mkdir -p "$WORK/config/includes.chroot"
 
@@ -148,7 +141,26 @@ bash "$ROOT/scripts/install-oqaro-apps.sh" \
     "$WORK/config/includes.chroot"
 
 # ------------------------------------------------------------
-# Configure kernel
+# Configure Debian security repository
+# ------------------------------------------------------------
+
+echo
+echo "[4/9] Configuring Debian Trixie security updates..."
+
+SECURITY_DIR="$WORK/config/includes.chroot/etc/apt/sources.list.d"
+
+mkdir -p "$SECURITY_DIR"
+
+cat > "$SECURITY_DIR/oqaro-security.sources" <<EOF
+Types: deb
+URIs: $DEBIAN_SECURITY
+Suites: trixie-security
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+
+# ------------------------------------------------------------
+# Configure kernel package
 # ------------------------------------------------------------
 
 mkdir -p "$WORK/config/package-lists"
@@ -157,9 +169,11 @@ printf '%s\n' "$KERNEL_PACKAGE" \
     > "$WORK/config/package-lists/oqaro-kernel.list.chroot"
 
 # ------------------------------------------------------------
-# Remove stale generated Live Build configuration
-# Preserve package lists, hooks and includes.
+# Remove old generated configuration
 # ------------------------------------------------------------
+
+echo
+echo "Cleaning previous Live Build configuration..."
 
 rm -f \
     "$WORK/config/binary" \
@@ -173,7 +187,7 @@ rm -f \
 # ------------------------------------------------------------
 
 echo
-echo "Configuring Debian 13 Trixie Live Build..."
+echo "[5/9] Configuring Debian 13 Live Build..."
 
 cd "$WORK"
 
@@ -183,12 +197,12 @@ lb config \
     --distribution trixie \
     --architectures "$ARCH" \
     --archive-areas "main contrib non-free non-free-firmware" \
-    --mirror-bootstrap "https://deb.debian.org/debian/" \
-    --mirror-chroot "https://deb.debian.org/debian/" \
-    --mirror-binary "https://deb.debian.org/debian/" \
-    --mirror-chroot-security "https://security.debian.org/debian-security/" \
-    --mirror-binary-security "https://security.debian.org/debian-security/" \
-    --keyring-packages "debian-archive-keyring" \
+    --mirror-bootstrap "$DEBIAN_MIRROR" \
+    --mirror-chroot "$DEBIAN_MIRROR" \
+    --mirror-binary "$DEBIAN_MIRROR" \
+    --security false \
+    --updates true \
+    --keyring-packages debian-archive-keyring \
     --binary-images iso-hybrid \
     --debian-installer live \
     --debian-installer-gui true \
@@ -197,33 +211,35 @@ lb config \
     --iso-publisher "OQARO" \
     --iso-volume "OQARO_OS_${VERSION_TAG}"
 
-echo
-echo "Debian Live Build configuration completed."
+echo "Live Build configuration completed."
 
 # ------------------------------------------------------------
-# Confirm correct Debian mirror configuration
+# Validate generated configuration
 # ------------------------------------------------------------
 
 echo
-echo "Checking configured Debian mirrors..."
+echo "Checking repository configuration..."
 
-if grep -R -n "archive.ubuntu.com/ubuntu" \
+if grep -R -nE 'trixie/updates|archive.ubuntu.com/ubuntu' \
     "$WORK/config" 2>/dev/null; then
-
-    echo "ERROR: Ubuntu mirror detected in generated configuration."
+    echo "ERROR: An outdated or incorrect repository was detected."
     exit 1
 fi
 
-echo "Debian mirror configuration check passed."
+if [[ ! -s "$SECURITY_DIR/oqaro-security.sources" ]]; then
+    echo "ERROR: OQARO security repository configuration is missing."
+    exit 1
+fi
+
+echo "Debian repository configuration passed."
 
 # ------------------------------------------------------------
 # Build ISO
 # ------------------------------------------------------------
 
 echo
-echo "=========================================="
-echo "          BUILDING OQARO OS"
-echo "=========================================="
+echo "[6/9] Building OQARO OS..."
+echo "This stage may take several minutes."
 
 cd "$WORK"
 
@@ -234,44 +250,44 @@ set -e
 
 if [[ "$BUILD_STATUS" -ne 0 ]]; then
     echo
-    echo "ERROR: OQARO ISO build failed."
-    echo "Build log: $LOG"
+    echo "=================================================="
+    echo "                 BUILD FAILED"
+    echo "=================================================="
+    echo "Exit code : $BUILD_STATUS"
+    echo "Build log : $LOG"
     exit "$BUILD_STATUS"
 fi
 
 # ------------------------------------------------------------
-# Find generated ISO
+# Locate generated ISO
 # ------------------------------------------------------------
 
 echo
-echo "Searching for generated ISO..."
+echo "[7/9] Locating generated ISO..."
 
 shopt -s nullglob
-IMAGES=( "$WORK"/*.iso )
+IMAGES=("$WORK"/*.iso)
 shopt -u nullglob
 
 if [[ "${#IMAGES[@]}" -eq 0 ]]; then
-    echo "ERROR: No ISO image was generated."
-    echo "Inspect: $LOG"
+    echo "ERROR: Live Build completed but no ISO was found."
     exit 1
 fi
 
 if [[ "${#IMAGES[@]}" -gt 1 ]]; then
-    echo "ERROR: Multiple ISO images found."
+    echo "ERROR: Multiple ISO files found. Refusing to select one."
     printf '%s\n' "${IMAGES[@]}"
     exit 1
 fi
 
-# ------------------------------------------------------------
-# Stage ISO
-# ------------------------------------------------------------
+SOURCE_ISO="${IMAGES[0]}"
 
 TARGET="$BUILD_DIR/OQARO-OS-${VERSION}-${ARCH}.iso"
 TEMP_TARGET="${TARGET}.partial"
 
 rm -f "$TEMP_TARGET"
 
-cp "${IMAGES[0]}" "$TEMP_TARGET"
+cp "$SOURCE_ISO" "$TEMP_TARGET"
 
 if [[ ! -s "$TEMP_TARGET" ]]; then
     echo "ERROR: Generated ISO is empty."
@@ -283,35 +299,45 @@ fi
 # ------------------------------------------------------------
 
 echo
-echo "=========================================="
-echo "          VERIFYING OQARO OS"
-echo "=========================================="
+echo "[8/9] Verifying OQARO ISO..."
 
 bash "$ROOT/scripts/verify-iso.sh" "$TEMP_TARGET"
 
+if ! xorriso -indev "$TEMP_TARGET" -report_el_torito plain; then
+    echo "ERROR: ISO boot catalogue verification failed."
+    exit 1
+fi
+
 # ------------------------------------------------------------
-# Publish build artifact
+# Publish ISO
 # ------------------------------------------------------------
+
+echo
+echo "[9/9] Publishing build artifact..."
 
 mv "$TEMP_TARGET" "$TARGET"
 
 sha256sum "$TARGET" > "$TARGET.sha256"
 
 # ------------------------------------------------------------
-# Final build information
+# Final report
 # ------------------------------------------------------------
 
 echo
-echo "=========================================="
-echo "       OQARO OS BUILD COMPLETED"
-echo "=========================================="
-
-echo "Version: $VERSION"
-echo "Architecture: $ARCH"
-echo "ISO: $TARGET"
-echo "Checksum: $TARGET.sha256"
+echo "=================================================="
+echo "             OQARO OS BUILD COMPLETE"
+echo "=================================================="
+echo
+echo "Release      : $VERSION"
+echo "Architecture : $ARCH"
+echo "Base         : Debian 13 Trixie"
+echo "ISO          : $TARGET"
+echo "Checksum     : $TARGET.sha256"
+echo "Build log    : $LOG"
+echo
 
 ls -lh "$TARGET" "$TARGET.sha256"
 
 echo
-echo "OQARO OS ISO build and verification completed."
+echo "ISO build and verification stages completed."
+echo "=================================================="
