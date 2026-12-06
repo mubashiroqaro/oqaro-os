@@ -1,33 +1,117 @@
+
+# ============================================================
+# OQARO OS 1.3.0 - DESKTOP PACKAGE MANIFEST
+# Base: Debian 13 Trixie
+# Architecture: AMD64
+# ============================================================
+
 # Core userland
-systemd-sysv sudo network-manager network-manager-gnome
-firmware-linux firmware-linux-nonfree firmware-misc-nonfree
-ca-certificates curl wget git vim-tiny htop pciutils usbutils lshw
-# KDE desktop
-plasma-desktop plasma-nm plasma-pa plasma-systemsettings kinfocenter sddm sddm-theme-breeze breeze breeze-gtk-theme kde-config-gtk-style
+systemd-sysv
+sudo
+network-manager
+network-manager-gnome
+firmware-linux
+firmware-linux-nonfree
+firmware-misc-nonfree
+ca-certificates
+curl
+wget
+git
+vim-tiny
+htop
+pciutils
+usbutils
+lshw
+
+# KDE Plasma desktop
+plasma-desktop
+plasma-nm
+plasma-pa
+systemsettings
+kinfocenter
+sddm
+sddm-theme-breeze
+breeze
+breeze-gtk-theme
+kde-config-gtk-style
+
 # Applications
-dolphin konsole kate ark spectacle okular firefox-esr gwenview
+dolphin
+konsole
+kate
+ark
+kde-spectacle
+okular
+firefox-esr
+gwenview
+
 # Hardware and connectivity
-bluedevil bluez cups system-config-printer avahi-daemon udisks2 upower power-profiles-daemon kde-config-screenlocker kde-config-touchpad
+bluedevil
+bluez
+cups
+system-config-printer
+avahi-daemon
+udisks2
+upower
+power-profiles-daemon
+kde-config-screenlocker
+
 # Security and maintenance
-apparmor apparmor-utils apparmor-profiles ufw unattended-upgrades auditd aide nftables flatpak fwupd
+apparmor
+apparmor-utils
+apparmor-profiles
+ufw
+unattended-upgrades
+auditd
+aide
+nftables
+flatpak
+fwupd
+polkitd
+pkexec
+polkit-kde-agent-1
+
 # Installer
 calamares
-# OQARO utilities
-python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+
+# OQARO utilities and GTK runtime
+python3
+python3-gi
+gir1.2-gtk-4.0
+gir1.2-adw-1
 
 # OQARO Control Centre backends
-brightnessctl pulseaudio-utils policykit-1
+brightnessctl
+pulseaudio-utils
+
 # OQARO desktop shell runtime
-plasma-systemmonitor plasma-discover
+plasma-systemmonitor
+plasma-discover
+
 # OQARO 0.4 desktop utilities
-xdg-utils shared-mime-info desktop-file-utils
-# OQARO 0.4 desktop utilities
-# OQARO 0.5 curated app store catalogue
-libreoffice vlc gimp kdenlive thunderbird keepassxc obs-studio blender audacity
+xdg-utils
+shared-mime-info
+desktop-file-utils
+
+# OQARO 0.5 curated application catalogue
+libreoffice
+vlc
+gimp
+kdenlive
+thunderbird
+keepassxc
+obs-studio
+blender
+audacity
+
 # OQARO 0.6 software update UI
 apt
 
 # OQARO 0.7 session and recovery integrations
-qdbus-qt6 timeshift btrfs-progs
+qdbus-qt6
+timeshift
+btrfs-progs
+
 # OQARO 0.8 diagnostics and workspace manager
-procps iproute2
+procps
+iproute2
