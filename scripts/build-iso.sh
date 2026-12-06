@@ -9,7 +9,8 @@ BUILD_DIR="$ROOT/build"
 WORK="$BUILD_DIR/work-$ARCH"
 LOG="$BUILD_DIR/build-$ARCH.log"
 
-DEBIAN_MIRROR="https://deb.debian.org/debian/"
+# Do not add trailing slashes to these mirror URLs.
+DEBIAN_MIRROR="https://deb.debian.org/debian"
 DEBIAN_SECURITY="https://security.debian.org/debian-security"
 
 case "$ARCH" in
@@ -73,13 +74,13 @@ for item in "${REQUIRED_FILES[@]}"; do
 done
 
 echo
-echo "[1/9] Validating OQARO source..."
+echo "[1/10] Validating OQARO source..."
 
 OQARO_PREFLIGHT_HOST=1 \
     bash "$ROOT/scripts/preflight-build.sh" "$ARCH"
 
 echo
-echo "[2/9] Preparing clean build workspace..."
+echo "[2/10] Preparing clean build workspace..."
 
 mkdir -p "$BUILD_DIR"
 rm -rf "$WORK"
@@ -88,7 +89,7 @@ mkdir -p "$WORK"
 cp -a "$ROOT/config" "$WORK/config"
 
 echo
-echo "[3/9] Installing OQARO applications..."
+echo "[3/10] Installing OQARO applications..."
 
 mkdir -p "$WORK/config/includes.chroot"
 
@@ -96,7 +97,7 @@ bash "$ROOT/scripts/install-oqaro-apps.sh" \
     "$WORK/config/includes.chroot"
 
 echo
-echo "[4/9] Configuring Debian Trixie security updates..."
+echo "[4/10] Configuring Debian Trixie security updates..."
 
 SECURITY_DIR="$WORK/config/includes.chroot/etc/apt/sources.list.d"
 
@@ -116,6 +117,49 @@ printf '%s\n' "$KERNEL_PACKAGE" \
     > "$WORK/config/package-lists/oqaro-kernel.list.chroot"
 
 echo
+echo "[5/10] Applying Debian Live Build compatibility fix..."
+
+LIVE_BUILD_HELPER=""
+
+for directory in /usr/lib/live/build /usr/share/live/build; do
+    if [[ -d "$directory" ]]; then
+        LIVE_BUILD_HELPER="$(
+            find "$directory" -type f \
+                -name "lb_chroot_linux-image" -print -quit
+        )"
+
+        if [[ -n "$LIVE_BUILD_HELPER" ]]; then
+            break
+        fi
+    fi
+done
+
+if [[ -z "$LIVE_BUILD_HELPER" || ! -f "$LIVE_BUILD_HELPER" ]]; then
+    echo "ERROR: Could not locate lb_chroot_linux-image."
+    echo "Check that the live-build package is installed."
+    exit 1
+fi
+
+if grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/Contents-' \
+    "$LIVE_BUILD_HELPER"; then
+
+    sed -i \
+        's|/dists/${LB_PARENT_DISTRIBUTION}/Contents-|/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-|g' \
+        "$LIVE_BUILD_HELPER"
+
+fi
+
+if ! grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-' \
+    "$LIVE_BUILD_HELPER"; then
+    echo "ERROR: Could not apply Debian Contents index compatibility fix."
+    echo "Helper: $LIVE_BUILD_HELPER"
+    exit 1
+fi
+
+echo "Patched helper: $LIVE_BUILD_HELPER"
+echo "Debian Contents index will use the main component."
+
+echo
 echo "Cleaning previous Live Build configuration..."
 
 rm -f \
@@ -126,7 +170,7 @@ rm -f \
     "$WORK/config/source"
 
 echo
-echo "[5/9] Configuring Debian 13 Live Build..."
+echo "[6/10] Configuring Debian 13 Live Build..."
 
 cd "$WORK"
 
@@ -154,7 +198,7 @@ echo "Live Build configuration completed."
 echo
 echo "Checking repository configuration..."
 
-if grep -R -nE 'trixie/updates|archive.ubuntu.com/ubuntu' \
+if grep -R -nE 'trixie/updates|archive.ubuntu.com/ubuntu|debian//' \
     "$WORK/config" 2>/dev/null; then
     echo "ERROR: An outdated or incorrect repository was detected."
     exit 1
@@ -168,7 +212,7 @@ fi
 echo "Debian repository configuration passed."
 
 echo
-echo "[6/9] Building OQARO OS..."
+echo "[7/10] Building OQARO OS..."
 
 echo "This stage may take several minutes."
 
@@ -190,7 +234,7 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
 fi
 
 echo
-echo "[7/9] Locating generated ISO..."
+echo "[8/10] Locating generated ISO..."
 
 shopt -s nullglob
 IMAGES=("$WORK"/*.iso)
@@ -212,7 +256,6 @@ TARGET="$BUILD_DIR/OQARO-OS-${VERSION}-${ARCH}.iso"
 TEMP_TARGET="${TARGET}.partial"
 
 rm -f "$TEMP_TARGET"
-
 cp "$SOURCE_ISO" "$TEMP_TARGET"
 
 if [[ ! -s "$TEMP_TARGET" ]]; then
@@ -221,7 +264,7 @@ if [[ ! -s "$TEMP_TARGET" ]]; then
 fi
 
 echo
-echo "[8/9] Verifying OQARO ISO..."
+echo "[9/10] Verifying OQARO ISO..."
 
 bash "$ROOT/scripts/verify-iso.sh" "$TEMP_TARGET"
 
@@ -231,7 +274,7 @@ if ! xorriso -indev "$TEMP_TARGET" -report_el_torito plain; then
 fi
 
 echo
-echo "[9/9] Publishing build artifact..."
+echo "[10/10] Publishing build artifact..."
 
 mv "$TEMP_TARGET" "$TARGET"
 
