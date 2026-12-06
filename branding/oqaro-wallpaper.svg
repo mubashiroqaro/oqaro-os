@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#050b1d"/><stop offset=".48" stop-color="#101b43"/><stop offset="1" stop-color="#080b20"/></linearGradient>
+  <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#087cf4"/><stop offset=".48" stop-color="#5c50ff"/><stop offset=".78" stop-color="#d13cff"/><stop offset="1" stop-color="#078bff"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#4b39ff" stop-opacity=".42"/><stop offset="1" stop-color="#4b39ff" stop-opacity="0"/></radialGradient>
+  <filter id="blur"><feGaussianBlur stdDeviation="34"/></filter>
+ </defs>
+ <rect width="2560" height="1440" fill="url(#bg)"/>
+ <ellipse cx="1290" cy="630" rx="930" ry="560" fill="url(#glow)" filter="url(#blur)"/>
+ <path d="M-100 760 C430 650 620 260 1050 330 S1660 610 2100 240 S2520 90 2700 170" fill="none" stroke="url(#wave)" stroke-width="110" opacity=".16" filter="url(#blur)"/>
+ <path d="M-100 780 C430 670 620 280 1050 350 S1660 630 2100 260 S2520 110 2700 190" fill="none" stroke="url(#wave)" stroke-width="5" opacity=".9"/>
+ <path d="M-100 1140 C450 930 720 1280 1250 1080 S2030 850 2700 1030" fill="none" stroke="url(#wave)" stroke-width="7" opacity=".72"/>
+ <path d="M-100 1170 C450 960 720 1310 1250 1110 S2030 880 2700 1060" fill="none" stroke="#258dff" stroke-width="52" opacity=".12" filter="url(#blur)"/>
+ <g transform="translate(980 610)">
+  <rect x="-190" y="-95" width="150" height="150" rx="34" fill="#0b1b43" stroke="url(#wave)" stroke-width="5"/>
+  <text x="-165" y="10" fill="#f4f8ff" font-family="Inter,Arial,sans-serif" font-size="78" font-weight="600">.oq</text>
+  <text x="0" y="-4" fill="#f7f9ff" font-family="Inter,Arial,sans-serif" font-size="104" font-weight="500" letter-spacing="4">OQARO OS</text>
+  <text x="8" y="66" fill="#b9c9e7" font-family="Inter,Arial,sans-serif" font-size="28" letter-spacing="2">BEYOND THE BOUNDARIES OF COMPUTING</text>
+ </g>
+</svg>
