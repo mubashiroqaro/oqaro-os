@@ -3,6 +3,7 @@ name: Build OQARO OS AMD64 ISO
 
 on:
   workflow_dispatch:
+
   push:
     branches:
       - main
@@ -10,10 +11,15 @@ on:
       - 'scripts/**'
       - 'config/**'
       - 'apps/**'
+      - 'VERSION'
       - '.github/workflows/build-amd64-iso.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: oqaro-amd64-iso-build
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -21,19 +27,53 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
 
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ARCH: amd64
+
     steps:
-      - name: Checkout source
+      # ------------------------------------------
+      # 1. Checkout
+      # ------------------------------------------
+
+      - name: Checkout OQARO source
         uses: actions/checkout@v4
 
-      - name: Show OQARO version
+      # ------------------------------------------
+      # 2. Display build information
+      # ------------------------------------------
+
+      - name: Show OQARO build information
         run: |
-          echo "Building OQARO OS"
+          echo "======================================"
+          echo "       OQARO OS 1.3.0"
+          echo "       AMD64 CLOUD BUILD"
+          echo "======================================"
+
+          echo "Version:"
           cat VERSION
+
+          echo "Architecture:"
           uname -m
 
-      - name: Install build dependencies
+          echo "Disk space:"
+          df -h
+
+          echo "Memory:"
+          free -h
+
+      # ------------------------------------------
+      # 3. Install dependencies
+      # ------------------------------------------
+
+      - name: Install Debian Live Build dependencies
         run: |
           sudo apt-get update
+
           sudo apt-get install -y \
             live-build \
             debootstrap \
@@ -49,40 +89,135 @@ jobs:
             qemu-user-static \
             binfmt-support \
             ca-certificates \
-            python3
+            python3 \
+            rsync \
+            curl \
+            wget \
+            git
 
-      - name: Validate source
+          echo "Installed Live Build version:"
+          lb --version
+
+      # ------------------------------------------
+      # 4. Validate source
+      # ------------------------------------------
+
+      - name: Validate OQARO source
         run: |
           chmod +x scripts/*.sh
-          ./scripts/validate-source.sh
-          ./scripts/preflight-build.sh amd64
 
-      - name: Build AMD64 ISO
-        run: |
-          sudo ./scripts/build-iso.sh amd64
+          bash scripts/validate-source.sh
 
-      - name: Verify ISO
+          bash scripts/preflight-build.sh amd64
+
+      # ------------------------------------------
+      # 5. Build AMD64 ISO
+      # ------------------------------------------
+
+      - name: Build OQARO AMD64 ISO
         run: |
-          VERSION=$(tr -d '[:space:]' < VERSION)
+          sudo bash ./scripts/build-iso.sh amd64
+
+      # ------------------------------------------
+      # 6. Locate ISO
+      # ------------------------------------------
+
+      - name: Locate generated ISO
+        id: locate
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+
           ISO="build/OQARO-OS-${VERSION}-amd64.iso"
 
-          if [ ! -s "$ISO" ]; then
-            echo "ISO not found: $ISO"
-            find build -maxdepth 2 -type f -ls || true
+          if [[ ! -s "$ISO" ]]; then
+            echo "::error::Expected ISO was not generated."
+
+            echo "Searching build directory:"
+            find build -maxdepth 4 -type f -ls || true
+
             exit 1
           fi
 
-          sudo ./scripts/verify-iso.sh "$ISO"
+          echo "iso_path=$ISO" >> "$GITHUB_OUTPUT"
+
+          echo "ISO successfully located:"
+          ls -lh "$ISO"
+
+      # ------------------------------------------
+      # 7. Verify ISO
+      # ------------------------------------------
+
+      - name: Verify generated ISO
+        run: |
+          ISO="${{ steps.locate.outputs.iso_path }}"
+
+          echo "Running OQARO ISO verification..."
+
+          sudo bash scripts/verify-iso.sh "$ISO"
+
+          echo "Checking ISO file format..."
+          file "$ISO"
+
+          echo "Inspecting boot information..."
+          xorriso -indev "$ISO" -report_el_torito plain
+
+      # ------------------------------------------
+      # 8. Generate checksum
+      # ------------------------------------------
+
+      - name: Generate SHA-256 checksum
+        run: |
+          ISO="${{ steps.locate.outputs.iso_path }}"
 
           sha256sum "$ISO" > "$ISO.sha256"
-          ls -lh "$ISO" "$ISO.sha256"
 
-      - name: Upload bootable ISO
+          echo "ISO checksum:"
+          cat "$ISO.sha256"
+
+      # ------------------------------------------
+      # 9. Upload ISO artifact
+      # ------------------------------------------
+
+      - name: Upload OQARO bootable ISO
         uses: actions/upload-artifact@v4
         with:
           name: oqaro-os-amd64-live-iso
           path: |
-            build/*.iso
-            build/*.iso.sha256
+            ${{ steps.locate.outputs.iso_path }}
+            ${{ steps.locate.outputs.iso_path }}.sha256
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
+
+      # ------------------------------------------
+      # 10. Success report
+      # ------------------------------------------
+
+      - name: Generate successful build report
+        if: success()
+        run: |
+          echo "# OQARO OS 1.3.0 Build Successful" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Architecture: AMD64" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Debian: 13 Trixie" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ISO: ${{ steps.locate.outputs.iso_path }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Checksum: Generated" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Artifact: oqaro-os-amd64-live-iso" >> "$GITHUB_STEP_SUMMARY"
+
+      # ------------------------------------------
+      # 11. Failure report
+      # ------------------------------------------
+
+      - name: Generate failure report
+        if: failure()
+        run: |
+          echo "# OQARO OS Build Failed" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Review the failed workflow step." >> "$GITHUB_STEP_SUMMARY"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build directory:" >> "$GITHUB_STEP_SUMMARY"
+
+          find build -maxdepth 4 -type f -ls \
+            >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
