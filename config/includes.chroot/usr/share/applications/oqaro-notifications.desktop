@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Notification Centre
+Comment=View notifications and manage Do Not Disturb
+Exec=oqaro-notifications
+Icon=notifications
+Categories=System;Utility;
+Terminal=false

@@ -1,0 +1,12 @@
+[Unit]
+Description=OQARO desktop notification service
+After=dbus.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/oqaro-notification-daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

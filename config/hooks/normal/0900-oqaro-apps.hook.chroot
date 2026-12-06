@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+ROOT="$(cd "$(dirname "$0")/../../../../" && pwd)"
+# live-build runs hooks from a copied config tree; source applications are staged by build-iso.sh.

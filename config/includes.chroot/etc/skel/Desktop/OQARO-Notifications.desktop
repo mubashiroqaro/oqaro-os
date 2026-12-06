@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=OQARO Notification Centre
+Exec=oqaro-notifications
+Icon=notifications
+Type=Application

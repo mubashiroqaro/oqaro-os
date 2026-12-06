@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Store
+Comment=Discover and install applications
+Exec=oqaro-store
+Icon=system-software-install
+Categories=System;PackageManager;
+Terminal=false

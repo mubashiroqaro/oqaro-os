@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=OQARO Welcome
+Comment=Welcome to OQARO OS
+Exec=/usr/local/bin/oqaro-welcome
+Icon=computer
+Terminal=false
+Type=Application
+Categories=System;Settings;

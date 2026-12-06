@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Recovery
+Exec=/usr/lib/oqaro/recovery/main.py
+Icon=drive-harddisk
+Categories=System;

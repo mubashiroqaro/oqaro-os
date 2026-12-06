@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Session Settings
+Comment=Configure OQARO login and desktop session
+Exec=kcmshell6 kcm_sddm
+Icon=preferences-desktop-user
+Categories=Settings;System;

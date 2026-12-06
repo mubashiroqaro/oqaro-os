@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=OQARO Explorer
+Comment=Browse files and folders
+Exec=oqaro-explorer
+Icon=system-file-manager
+Terminal=false
+Type=Application
+Categories=System;FileTools;FileManager;

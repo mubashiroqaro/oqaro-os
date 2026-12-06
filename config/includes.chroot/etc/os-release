@@ -1,0 +1,9 @@
+NAME="OQARO OS"
+PRETTY_NAME="OQARO OS Developer Preview"
+ID=oqaro
+ID_LIKE=debian
+VERSION="1.3.0-cloud-preview"
+VERSION_ID="1.3.0"
+HOME_URL="https://oqaro.dev/"
+SUPPORT_URL="https://oqaro.dev/support"
+BUG_REPORT_URL="https://oqaro.dev/issues"

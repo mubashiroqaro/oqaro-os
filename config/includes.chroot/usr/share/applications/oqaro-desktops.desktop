@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Virtual Desktops
+Exec=konsole -e /usr/lib/oqaro/session/desktops.py status
+Icon=preferences-desktop-display
+Categories=System;

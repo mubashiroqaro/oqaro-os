@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Install OQARO OS
+Comment=Install OQARO OS to this computer
+Exec=pkexec calamares
+Icon=calamares
+Terminal=false
+Type=Application
+Categories=System;

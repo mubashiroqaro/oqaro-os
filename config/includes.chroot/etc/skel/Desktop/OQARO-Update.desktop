@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=OQARO Update
+Comment=Check for and install system updates
+Exec=oqaro-update
+Icon=system-software-update
+Terminal=false
+Type=Application
+Categories=System;Settings;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO System Diagnostics
+Comment=View hardware and system information
+Exec=oqaro-diagnostics
+Icon=utilities-system-monitor
+Categories=System;

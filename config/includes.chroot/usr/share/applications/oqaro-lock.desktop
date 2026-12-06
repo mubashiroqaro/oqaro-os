@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Lock Screen
+Exec=/usr/lib/oqaro/session/lock.py
+Icon=system-lock-screen
+Categories=System;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Workspaces
+Comment=Manage virtual desktops
+Exec=oqaro-workspaces
+Icon=preferences-desktop-display
+Categories=System;Settings;

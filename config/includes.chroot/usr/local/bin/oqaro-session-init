@@ -1,0 +1,9 @@
+#!/bin/sh
+# Apply OQARO desktop defaults after Plasma has started.
+if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+  plasma-apply-wallpaperimage /usr/share/backgrounds/oqaro/oqaro-wallpaper.svg >/dev/null 2>&1 || true
+fi
+if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+  plasma-apply-colorscheme BreezeDark >/dev/null 2>&1 || true
+fi
+exit 0

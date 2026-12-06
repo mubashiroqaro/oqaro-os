@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OQARO Desktop Shell
+Comment=Launch the OQARO desktop experience
+Exec=oqaro-shell
+Icon=computer
+Terminal=false
+Categories=System;
