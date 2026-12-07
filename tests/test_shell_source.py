@@ -30,3 +30,7 @@ def test_shell_autostarts():
     assert "[Desktop Entry]" in content
     assert "Exec=/usr/local/bin/oqaro-shell" in content
     assert "Name=OQARO Shell" in content
+
+def test_live_image_shell_matches_development_source():
+    packaged = ROOT / "config/includes.chroot/usr/local/lib/oqaro/shell.py"
+    assert packaged.read_text(encoding="utf-8") == SHELL.read_text(encoding="utf-8")
