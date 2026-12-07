@@ -18,10 +18,10 @@
 - [ ] Dedicated OQARO shell/panel and unified design system
 - [ ] OQARO Explorer file manager integration and system search
 - [ ] OQARO Control Centre with working settings adapters
-- [ ] OPM repository format, package signing, dependency solver and rollback
+- [x] OPM command-line front-end prototype using Debian signed APT repositories (native OPM repository/signing/solver/rollback remain open)
 - [ ] OQARO Store with signed package catalogue and sandboxed app permissions
 - [ ] OQARO Update GUI, staged updates and recovery snapshots
-- [ ] OQARO VM management using KVM/QEMU and libvirt
+- [x] OQARO VM command-line lifecycle prototype using libvirt/QEMU (VM creation GUI, storage/network pools and live validation remain open)
 - [ ] OQARO Studio and OQARO language toolchain packaging
 - [ ] AI assistant with explicit permission boundaries and offline-safe mode
 - [ ] Secure Boot signing, LUKS encryption defaults, recovery and reproducible release pipeline
