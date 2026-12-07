@@ -28,6 +28,9 @@ def test_shell_has_core_surfaces():
 
     for feature in (
         "OQARO OS",
+        "OQARO  /  ORION",
+        "ORION EDITION",
+        "oqaro-wallpaper.svg",
         "Control Centre",
         "Applications",
         "dock",
