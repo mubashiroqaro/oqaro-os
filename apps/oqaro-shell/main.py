@@ -28,20 +28,25 @@ APPS = [
 
 CSS = b"""
 window.oqaro-shell { background: #050b1a; color: #f3f7ff; }
-.topbar { background: rgba(5,11,26,.96); border-bottom: 1px solid #29446e; padding: 10px 22px; }
+.topbar { background: rgba(9,16,32,.72); border-bottom: 1px solid rgba(164,196,238,.16); padding: 10px 22px; }
 .brand { font-weight: 800; font-size: 15px; letter-spacing: 1.8px; color: #eaf3ff; }
 .muted { color: #a9bbd8; }
-.hero { background: linear-gradient(135deg, rgba(8,20,48,.94) 0%, rgba(7,17,40,.90) 48%, rgba(4,10,24,.97) 100%), url("/usr/share/backgrounds/oqaro/oqaro-wallpaper.svg"); background-size: cover; background-position: center; }
+.hero { background: linear-gradient(135deg, rgba(8,20,48,.66) 0%, rgba(7,17,40,.58) 48%, rgba(4,10,24,.78) 100%), url("/usr/share/backgrounds/oqaro/oqaro-wallpaper.svg"); background-size: cover; background-position: center; }
 .hero-title { font-size: 62px; font-weight: 300; letter-spacing: 6px; color: #f5f8ff; }
 .edition { color: #83c8ff; font-size: 12px; font-weight: 800; letter-spacing: 3px; }
 .orion-mark { color: #78c7ff; font-size: 42px; }
 .hero-wordmark { font-size: 68px; font-weight: 750; letter-spacing: 9px; }
 .hero-subtitle { color: #c0d0ea; font-size: 17px; letter-spacing: .4px; }
-.tile { background: rgba(19,38,72,.78); border: 1px solid rgba(93,145,204,.42); border-radius: 16px; padding: 15px; color: #f3f7ff; }
-.tile:hover { background: rgba(35,68,119,.96); border-color: #83c8ff; }
-.dock { background: rgba(7,17,38,.94); border: 1px solid rgba(93,145,204,.48); border-radius: 22px; padding: 10px 15px; }
+.tile { background: rgba(22,39,68,.70); border: 1px solid rgba(150,190,239,.22); border-radius: 18px; padding: 17px; color: #f3f7ff; transition: background-color 180ms ease, border-color 180ms ease; }
+.tile:hover { background: rgba(58,91,143,.94); border-color: #a7d9ff; }
+.dock { background: rgba(20,30,49,.78); border: 1px solid rgba(190,211,242,.24); border-radius: 22px; padding: 9px 13px; }
 .dock button { min-width: 48px; min-height: 48px; border-radius: 13px; font-size: 22px; }
-.dock button:hover { background: #254a83; }
+.dock button:hover { background: rgba(105,155,220,.42); }
+.taskbar { background: transparent; padding: 0 0 18px; }
+.start-button { background: rgba(43,91,158,.62); border: 1px solid rgba(170,210,255,.34); border-radius: 14px; padding: 0 15px; font-weight: 700; }
+.search-pill { background: rgba(22,35,58,.82); border: 1px solid rgba(190,211,242,.22); border-radius: 18px; padding: 5px 12px; color: #dce9fb; }
+.welcome { opacity: 1; }
+.launcher { box-shadow: 0 22px 70px rgba(0,0,0,.48); }
 button.flat { color: #edf4ff; }
 .launcher { background: rgba(12,25,52,.98); border: 1px solid #3a5c91; border-radius: 20px; padding: 18px; }
 """
@@ -78,7 +83,13 @@ class OqaroShell(Gtk.Application):
         body = Gtk.Overlay()
         body.add_css_class("hero")
         outer.append(body)
+        intro = Gtk.Revealer()
+        intro.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
+        intro.set_transition_duration(850)
+        body.set_child(intro)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
+        content.add_css_class("welcome")
+        intro.set_child(content)
         content.set_valign(Gtk.Align.CENTER)
         content.set_halign(Gtk.Align.CENTER)
         content.set_hexpand(True)
@@ -113,8 +124,9 @@ class OqaroShell(Gtk.Application):
         content.append(shortcuts)
 
         dock_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        dock_wrap.add_css_class("taskbar")
         dock_wrap.set_halign(Gtk.Align.CENTER)
-        dock_wrap.set_margin_bottom(22)
+        dock_wrap.set_margin_top(8)
         dock_wrap.append(self.dock())
         outer.append(dock_wrap)
 
@@ -125,6 +137,7 @@ class OqaroShell(Gtk.Application):
         self.launcher_revealer.set_child(self.launcher_panel())
         body.add_overlay(self.launcher_revealer)
         self.win.present()
+        GLib.timeout_add(180, lambda: intro.set_reveal_child(True) or GLib.SOURCE_REMOVE)
         GLib.timeout_add_seconds(1, self.update_clock)
 
     def topbar(self):
@@ -167,11 +180,16 @@ class OqaroShell(Gtk.Application):
     def dock(self):
         dock = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
         dock.add_css_class("dock")
-        launcher = Gtk.Button(label="◈")
-        launcher.set_tooltip_text("Applications")
+        launcher = Gtk.Button(label="✦  Start")
+        launcher.add_css_class("start-button")
+        launcher.set_tooltip_text("Open OQARO applications")
         launcher.connect("clicked", lambda _b: self.launcher_revealer.set_reveal_child(not self.launcher_revealer.get_reveal_child()))
         dock.append(launcher)
-        for name, icon, command in APPS:
+        search = Gtk.Button(label="⌕  Search")
+        search.add_css_class("search-pill")
+        search.connect("clicked", lambda _b: self.launcher_revealer.set_reveal_child(True))
+        dock.append(search)
+        for name, icon, command in APPS[:8]:
             button = Gtk.Button()
             button.add_css_class("flat")
             button.set_child(Gtk.Image.new_from_icon_name(icon))
