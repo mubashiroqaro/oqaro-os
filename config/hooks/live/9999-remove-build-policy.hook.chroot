@@ -1,0 +1,32 @@
+#!/bin/sh
+set -e
+
+echo "=============================================="
+echo "OQARO OS: FINALISING SYSTEM CONFIGURATION"
+echo "=============================================="
+
+# Remove temporary build-only service restrictions.
+rm -f /usr/sbin/policy-rc.d
+
+# Ensure systemd is the selected init system.
+if [ ! -x /lib/systemd/systemd ] && [ ! -x /usr/lib/systemd/systemd ]; then
+    echo "ERROR: systemd executable is missing."
+    exit 1
+fi
+
+# Verify D-Bus packages are installed.
+if ! dpkg-query -W -f='${Status}' dbus 2>/dev/null \
+    | grep -q 'install ok installed'; then
+    echo "ERROR: D-Bus is not installed."
+    exit 1
+fi
+
+# Ensure NetworkManager is enabled for normal system startup.
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl enable NetworkManager.service || true
+    systemctl enable display-manager.service || true
+fi
+
+echo "Temporary build policy removed."
+echo "OQARO system configuration completed."
+echo "=============================================="
