@@ -64,7 +64,7 @@ class OqaroShell(Gtk.Application):
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.ApplicationWindow(application=self)
-        self.win.set_title("OQARO Orion")
+        self.win.set_title("OQARO OS — Orion Edition")
         self.win.add_css_class("oqaro-shell")
         self.win.fullscreen()
         self.win.set_decorated(False)
