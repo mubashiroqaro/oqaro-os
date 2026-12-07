@@ -7,8 +7,8 @@ set -Eeuo pipefail
 # Validate arguments
 # --------------------------------------------------
 
-if [[ $# -ne 1 ]]; then
-    echo "Usage: $0 <image.iso>" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+    echo "Usage: $0 <image.iso> [amd64|arm64]" >&2
     exit 2
 fi
 
