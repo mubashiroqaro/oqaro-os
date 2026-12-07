@@ -1,33 +1,52 @@
+
 #!/usr/bin/env bash
-# Patch live-build's Debian Contents URL for Debian 13 Trixie.
-set -euo pipefail
+# OQARO OS - Debian 13 Trixie Live Build compatibility
+set -Eeuo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
-  echo "Run with sudo: sudo $0" >&2
-  exit 1
+    echo "ERROR: Run with sudo." >&2
+    exit 1
 fi
 
-needle='/dists/${LB_PARENT_DISTRIBUTION}/Contents-'
-replacement='/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-'
-patched=0
-checked=0
+HELPER_NAME="chroot_firmware"
+PATCHED=0
+FOUND=0
+
+OLD='${LB_PARENT_DISTRIBUTION}/Contents-'
+NEW='${LB_PARENT_DISTRIBUTION}/main/Contents-'
 
 for root in /usr/lib/live/build /usr/share/live/build; do
-  [[ -d "$root" ]] || continue
-  while IFS= read -r -d '' file; do
-    if grep -Fq "$needle" "$file" 2>/dev/null; then
-      sed -i "s|$needle|$replacement|g" "$file"
-      ((patched += 1))
-    fi
-    if grep -Fq "$replacement" "$file" 2>/dev/null; then
-      ((checked += 1))
-    fi
-  done < <(find "$root" -type f -print0)
+    [[ -d "$root" ]] || continue
+
+    while IFS= read -r -d '' helper; do
+        FOUND=1
+
+        if grep -Fq "$OLD" "$helper"; then
+            sed -i "s|$OLD|$NEW|g" "$helper"
+            PATCHED=1
+        fi
+
+        if grep -Fq "$NEW" "$helper"; then
+            echo "Verified Trixie Contents path: $helper"
+            continue
+        fi
+
+        if grep -Fq "$OLD" "$helper"; then
+            echo "ERROR: Failed to patch $helper" >&2
+            exit 1
+        fi
+
+        echo "WARNING: Expected URL pattern not found in $helper"
+    done < <(
+        find "$root" -type f -name "$HELPER_NAME" -print0
+    )
 done
 
-if (( checked == 0 && patched == 0 )); then
-  echo "ERROR: Live Build Contents-index helper not found." >&2
-  exit 1
+if [[ "$FOUND" -eq 0 ]]; then
+    echo "ERROR: Cannot locate Live Build helper: $HELPER_NAME" >&2
+    echo "Check the installed Debian live-build package." >&2
+    exit 1
 fi
 
-echo "Live Build Debian Contents-index compatibility: OK (${patched} helper(s) patched)"
+echo "OQARO: Debian Trixie compatibility check completed."
+echo "Helpers patched: $PATCHED"
