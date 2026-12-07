@@ -53,7 +53,7 @@ def test_build_stages_and_verifies_temporary_iso_before_publish():
     )
 
     verify = script.find(
-        'bash "$ROOT/scripts/verify-iso.sh" "$TMP_TARGET"'
+        'bash "$ROOT/scripts/verify-iso.sh" "$TMP_TARGET" "$ARCH"'
     )
 
     publish = script.find(
