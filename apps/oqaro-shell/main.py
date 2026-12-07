@@ -27,16 +27,16 @@ APPS = [
 ]
 
 CSS = b"""
-window.oqaro-shell { background: #071126; color: #f3f7ff; }
-.topbar { background: rgba(7,16,36,.94); border-bottom: 1px solid #29446e; padding: 7px 18px; }
-.brand { font-weight: 800; font-size: 15px; letter-spacing: 1.2px; }
+window.oqaro-shell { background: #050b1a; color: #f3f7ff; }
+.topbar { background: rgba(5,11,26,.96); border-bottom: 1px solid #29446e; padding: 10px 22px; }
+.brand { font-weight: 800; font-size: 15px; letter-spacing: 1.8px; color: #eaf3ff; }
 .muted { color: #a9bbd8; }
-.hero { background: linear-gradient(135deg, #101f49 0%, #0b1736 52%, #071126 100%); }
-.hero-title { font-size: 54px; font-weight: 300; letter-spacing: 3px; }
-.hero-subtitle { color: #b9c9e7; font-size: 16px; }
-.tile { background: rgba(28,48,84,.82); border: 1px solid #34517f; border-radius: 15px; padding: 13px; color: #f3f7ff; }
-.tile:hover { background: #234477; border-color: #66b9ff; }
-.dock { background: rgba(11,24,51,.94); border: 1px solid #34517f; border-radius: 20px; padding: 9px 13px; }
+.hero { background: linear-gradient(135deg, rgba(8,20,48,.94) 0%, rgba(7,17,40,.90) 48%, rgba(4,10,24,.97) 100%), url("/usr/share/backgrounds/oqaro/orion.svg"); background-size: cover; background-position: center; }
+.hero-title { font-size: 62px; font-weight: 300; letter-spacing: 6px; color: #f5f8ff; }\n.edition { color: #83c8ff; font-size: 12px; font-weight: 800; letter-spacing: 3px; }\n.orion-mark { color: #78c7ff; font-size: 42px; }\n.hero-wordmark { font-size: 68px; font-weight: 750; letter-spacing: 9px; }
+.hero-subtitle { color: #c0d0ea; font-size: 17px; letter-spacing: .4px; }
+.tile { background: rgba(19,38,72,.78); border: 1px solid rgba(93,145,204,.42); border-radius: 16px; padding: 15px; color: #f3f7ff; }
+.tile:hover { background: rgba(35,68,119,.96); border-color: #83c8ff; }
+.dock { background: rgba(7,17,38,.94); border: 1px solid rgba(93,145,204,.48); border-radius: 22px; padding: 10px 15px; }
 .dock button { min-width: 48px; min-height: 48px; border-radius: 13px; font-size: 22px; }
 .dock button:hover { background: #254a83; }
 button.flat { color: #edf4ff; }
@@ -64,7 +64,7 @@ class OqaroShell(Gtk.Application):
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.ApplicationWindow(application=self)
-        self.win.set_title("OQARO OS")
+        self.win.set_title("OQARO Orion")
         self.win.add_css_class("oqaro-shell")
         self.win.fullscreen()
         self.win.set_decorated(False)
@@ -122,7 +122,7 @@ class OqaroShell(Gtk.Application):
     def topbar(self):
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         bar.add_css_class("topbar")
-        brand = Gtk.Label(label="◉  OQARO OS")
+        brand = Gtk.Label(label="✦  OQARO  /  ORION")
         brand.add_css_class("brand")
         bar.append(brand)
         for label in ("File", "Edit", "View", "Window", "Help"):
