@@ -17,7 +17,7 @@ if [[ ! -s "$IMAGE" ]]; then
     exit 1
 fi
 
-for tool in xorriso sha256sum grep; do
+for tool in xorriso sha256sum grep du; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "ERROR: Required verification tool missing: $tool" >&2
         exit 1
@@ -62,9 +62,11 @@ echo
 echo "[2/5] Checking filesystem image size..."
 
 if ! squashfs_size="$(
-    xorriso -indev "$IMAGE" -find /live/filesystem.squashfs -type f -exec lsdl 2>&1
+    xorriso -indev "$IMAGE" \
+        -find /live/filesystem.squashfs -type f -exec lsdl 2>&1
 )"; then
     echo "ERROR: Could not inspect filesystem.squashfs." >&2
+    echo "$squashfs_size" >&2
     exit 1
 fi
 
@@ -109,6 +111,6 @@ echo "Required live files: present"
 echo "El Torito report: present"
 echo "SHA-256: generated"
 echo
-echo "IMPORTANT:"
+echo "Boot testing is still required."
 echo "This check does not prove that the ISO boots."
 echo "Test BIOS/UEFI boot, installation and first login in a VM."
