@@ -31,7 +31,7 @@ window.oqaro-shell { background: #050b1a; color: #f3f7ff; }
 .topbar { background: rgba(5,11,26,.96); border-bottom: 1px solid #29446e; padding: 10px 22px; }
 .brand { font-weight: 800; font-size: 15px; letter-spacing: 1.8px; color: #eaf3ff; }
 .muted { color: #a9bbd8; }
-.hero { background: linear-gradient(135deg, rgba(8,20,48,.94) 0%, rgba(7,17,40,.90) 48%, rgba(4,10,24,.97) 100%), url("/usr/share/backgrounds/oqaro/orion.svg"); background-size: cover; background-position: center; }
+.hero { background: linear-gradient(135deg, rgba(8,20,48,.94) 0%, rgba(7,17,40,.90) 48%, rgba(4,10,24,.97) 100%), url("/usr/share/backgrounds/oqaro/oqaro-wallpaper.svg"); background-size: cover; background-position: center; }
 .hero-title { font-size: 62px; font-weight: 300; letter-spacing: 6px; color: #f5f8ff; }\n.edition { color: #83c8ff; font-size: 12px; font-weight: 800; letter-spacing: 3px; }\n.orion-mark { color: #78c7ff; font-size: 42px; }\n.hero-wordmark { font-size: 68px; font-weight: 750; letter-spacing: 9px; }
 .hero-subtitle { color: #c0d0ea; font-size: 17px; letter-spacing: .4px; }
 .tile { background: rgba(19,38,72,.78); border: 1px solid rgba(93,145,204,.42); border-radius: 16px; padding: 15px; color: #f3f7ff; }
