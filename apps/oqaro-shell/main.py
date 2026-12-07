@@ -49,7 +49,7 @@ window.oqaro-desktop { background: #070b1b; color: #f4f7ff; }
 .metric { background: rgba(35,54,91,.48); border-radius: 10px; padding: 8px; }
 button.flat { color: #eff5ff; }
 .search { background: rgba(27,41,69,.88); border: 1px solid rgba(160,190,235,.24); border-radius: 12px; }
-}
+
 """
 
 def run(command):
@@ -76,9 +76,33 @@ class OrionDesktop(Gtk.Application):
         self.win.fullscreen()
         self.win.set_decorated(False)
         self.win.set_child(self.desktop())
+        self.install_keyboard_shortcuts()
         self.win.present()
         GLib.timeout_add_seconds(1, self.refresh_clock)
         GLib.timeout_add_seconds(4, self.refresh_metrics)
+
+    def install_keyboard_shortcuts(self):
+        """Provide predictable shell shortcuts without replacing KDE's global bindings."""
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key_pressed)
+        self.win.add_controller(keys)
+
+    def on_key_pressed(self, _controller, keyval, _keycode, state):
+        ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
+        if ctrl and keyval == Gdk.KEY_space:
+            self.toggle_launcher()
+            return True
+        if ctrl and keyval == Gdk.KEY_t:
+            run(["konsole"])
+            return True
+        if keyval == Gdk.KEY_Escape:
+            if self.launcher_revealer.get_reveal_child():
+                self.launcher_revealer.set_reveal_child(False)
+                return True
+            if self.quick_revealer.get_reveal_child():
+                self.quick_revealer.set_reveal_child(False)
+                return True
+        return False
 
     def desktop(self):
         canvas = Gtk.Overlay()
@@ -252,10 +276,11 @@ class OrionDesktop(Gtk.Application):
         image = Gtk.Image.new_from_icon_name(icon); image.set_pixel_size(27)
         label = Gtk.Label(label=name); label.set_wrap(True)
         box.append(image); box.append(label); button.set_child(box)
-        button.connect("clicked", lambda _b, cmd=command: run(cmd))
+        button.connect("clicked", lambda _b, cmd=command: self.launch_app(cmd))
         button.set_tooltip_text(f"{name} · {category}")
         button._oqaro_name = name
         button._oqaro_category = category
+        button._oqaro_command = command
         return button
 
     def filter_app(self, child):
@@ -263,7 +288,16 @@ class OrionDesktop(Gtk.Application):
         if button is None: return False
         name = getattr(button, "_oqaro_name", "").casefold()
         category = getattr(button, "_oqaro_category", "")
-        return (self.category == "All" or category == self.category) and (not self.query or self.query in name)
+        command = " ".join(getattr(button, "_oqaro_command", [])).casefold()
+        searchable = " ".join((name, category.casefold(), command))
+        return (self.category == "All" or category == self.category) and (not self.query or self.query in searchable)
+
+    def launch_app(self, command):
+        launched = run(command)
+        if launched:
+            self.launcher_revealer.set_reveal_child(False)
+            self.quick_revealer.set_reveal_child(False)
+        return launched
 
     def set_query(self, value):
         self.query = value.strip().casefold()
@@ -283,6 +317,8 @@ class OrionDesktop(Gtk.Application):
             ("Display Settings", "Resolution and display layout", ["systemsettings"]),
             ("System Monitor", "Performance and running processes", ["plasma-systemmonitor"]),
             ("Software Updates", "Keep OQARO up to date", ["oqaro-update"]),
+            ("Lock Screen", "Secure this session", ["oqaro-lock"]),
+            ("Open Files", "Browse your folders", ["oqaro-explorer"]),
         ):
             button = Gtk.Button(label=f"{title}\n{subtitle}")
             button.set_halign(Gtk.Align.FILL)
