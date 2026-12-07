@@ -174,7 +174,7 @@ jobs:
           )
 
           echo "Running ISO structural verification..."
-          bash scripts/verify-iso.sh "$ISO"
+          bash scripts/verify-iso.sh "$ISO" amd64
 
           echo "Checking ISO file type..."
           file "$ISO"
