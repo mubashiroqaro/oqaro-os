@@ -1,27 +1,28 @@
-# OQARO Desktop Shell
+# OQARO Orion Desktop
 
-`apps/oqaro-shell/main.py` is the GTK4 shell prototype. It starts as a fullscreen desktop surface inside the KDE Plasma session. Plasma continues to provide the compositor/window manager, input, display configuration, accessibility, and session management while OQARO replaces the user-facing desktop surface incrementally.
+The OQARO Orion Desktop is the user-facing desktop layer running within the KDE Plasma session. KDE continues to provide the compositor, window manager, input, display configuration, accessibility and session services. Orion provides the OQARO-branded desktop surface, launcher, dock, quick settings entry points, shortcuts and at-a-glance system metrics.
 
-## Run in a graphical session
+## User-facing surfaces
+
+- Geometric Orion wallpaper and translucent desktop panels.
+- Desktop shortcuts for Home, Trash and Documents.
+- Bottom application dock with OQARO launcher and pinned tools.
+- Searchable application launcher with categories.
+- Quick Settings panel linking to OQARO Control Centre, notifications, display settings, system monitor and updates.
+- Right-side live CPU, memory and root-volume indicators.
+- Branded SDDM login and Calamares welcome screen.
+
+## Runtime and reliability
+
+- Applications are launched as separate processes through installed desktop commands.
+- System metrics are read from procfs/statvfs and gracefully show unavailable values.
+- KDE remains responsible for window composition and desktop session lifecycle.
+- The shell must be tested under the live KDE session on both target architectures; source tests do not replace visual or hardware acceptance tests.
+
+## Development
+
+Run in an installed graphical session:
 
 ```bash
 python3 apps/oqaro-shell/main.py
 ```
-
-The live image installs the app as `/usr/local/bin/oqaro-shell` and enables it through the default user's KDE autostart directory.
-
-## Design direction
-
-- Dark navy foundation with electric blue accents.
-- Minimal top bar with system actions.
-- Central OQARO identity and quick shortcuts.
-- Floating application dock and searchable launcher surface.
-- Mature Linux components retained underneath for reliability.
-
-## Next engineering steps
-
-1. Implement live application filtering and launcher categories.
-2. Replace the fullscreen prototype with a compositor-aware shell/panel architecture.
-3. Add notification centre, workspace switcher, and window overview.
-4. Integrate actual system status indicators and permission-aware controls.
-5. Add automated GUI tests under a virtual display.
