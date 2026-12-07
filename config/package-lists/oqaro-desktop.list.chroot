@@ -2,17 +2,23 @@
 # ============================================================
 # OQARO OS 1.3.0 - DESKTOP PACKAGE MANIFEST
 # Base: Debian 13 Trixie
-# Architecture: AMD64
+# Architecture: AMD64 / ARM64
+# Desktop: KDE Plasma
+# Init: SYSTEMD
 # ============================================================
 
-# Core userland
+# ------------------------------------------------------------
+# Core system
+# ------------------------------------------------------------
+
+systemd
 systemd-sysv
+dbus
+dbus-x11
 sudo
 network-manager
 network-manager-gnome
-firmware-linux
-firmware-linux-nonfree
-firmware-misc-nonfree
+
 ca-certificates
 curl
 wget
@@ -22,8 +28,21 @@ htop
 pciutils
 usbutils
 lshw
+procps
+iproute2
 
+# ------------------------------------------------------------
+# Firmware
+# ------------------------------------------------------------
+
+firmware-linux
+firmware-linux-nonfree
+firmware-misc-nonfree
+
+# ------------------------------------------------------------
 # KDE Plasma desktop
+# ------------------------------------------------------------
+
 plasma-desktop
 plasma-nm
 plasma-pa
@@ -34,8 +53,14 @@ sddm-theme-breeze
 breeze
 breeze-gtk-theme
 kde-config-gtk-style
+kde-config-screenlocker
+plasma-systemmonitor
+plasma-discover
 
-# Applications
+# ------------------------------------------------------------
+# KDE applications
+# ------------------------------------------------------------
+
 dolphin
 konsole
 kate
@@ -44,8 +69,12 @@ kde-spectacle
 okular
 firefox-esr
 gwenview
+qdbus-qt6
 
+# ------------------------------------------------------------
 # Hardware and connectivity
+# ------------------------------------------------------------
+
 bluedevil
 bluez
 cups
@@ -54,9 +83,13 @@ avahi-daemon
 udisks2
 upower
 power-profiles-daemon
-kde-config-screenlocker
+brightnessctl
+pulseaudio-utils
 
+# ------------------------------------------------------------
 # Security and maintenance
+# ------------------------------------------------------------
+
 apparmor
 apparmor-utils
 apparmor-profiles
@@ -71,29 +104,28 @@ polkitd
 pkexec
 polkit-kde-agent-1
 
-# Installer
+# ------------------------------------------------------------
+# OQARO installer
+# ------------------------------------------------------------
+
 calamares
 
+# ------------------------------------------------------------
 # OQARO utilities and GTK runtime
+# ------------------------------------------------------------
+
 python3
 python3-gi
 gir1.2-gtk-4.0
 gir1.2-adw-1
-
-# OQARO Control Centre backends
-brightnessctl
-pulseaudio-utils
-
-# OQARO desktop shell runtime
-plasma-systemmonitor
-plasma-discover
-
-# OQARO 0.4 desktop utilities
 xdg-utils
 shared-mime-info
 desktop-file-utils
 
-# OQARO 0.5 curated application catalogue
+# ------------------------------------------------------------
+# OQARO curated application catalogue
+# ------------------------------------------------------------
+
 libreoffice
 vlc
 gimp
@@ -104,14 +136,22 @@ obs-studio
 blender
 audacity
 
-# OQARO 0.6 software update UI
+# ------------------------------------------------------------
+# Package management
+# ------------------------------------------------------------
+
 apt
 
-# OQARO 0.7 session and recovery integrations
-qdbus-qt6
+# ------------------------------------------------------------
+# Session and recovery
+# ------------------------------------------------------------
+
 timeshift
 btrfs-progs
 
-# OQARO 0.8 diagnostics and workspace manager
-procps
-iproute2
+# ------------------------------------------------------------
+# Debian Live configuration - SYSTEMD ONLY
+# ------------------------------------------------------------
+
+live-config
+live-config-systemd
