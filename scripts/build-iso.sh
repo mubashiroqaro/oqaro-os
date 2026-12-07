@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 # OQARO OS ISO structural verification
 set -Eeuo pipefail
