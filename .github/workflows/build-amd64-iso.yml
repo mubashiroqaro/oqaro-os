@@ -12,6 +12,9 @@ on:
       - 'tests/**'
       - 'VERSION'
       - 'oqaro-os.toml'
+      - 'README.md'
+      - 'docs/**'
+      - 'desktop/**'
       - '.github/workflows/build-amd64-iso.yml'
   push:
     branches: [main]
