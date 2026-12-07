@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OQARO Shell
+GenericName=Desktop Shell
+Comment=Start the OQARO desktop shell when the user logs in
+Exec=/usr/local/bin/oqaro-shell
+Terminal=false
+Hidden=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
