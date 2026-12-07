@@ -13,6 +13,11 @@ if [[ $# -ne 1 ]]; then
 fi
 
 IMAGE="$1"
+ARCH="${2:-}"
+if [[ -n "$ARCH" && "$ARCH" != "amd64" && "$ARCH" != "arm64" ]]; then
+    echo "ERROR: Architecture must be amd64 or arm64." >&2
+    exit 2
+fi
 
 if [[ ! -s "$IMAGE" ]]; then
     echo "ERROR: ISO missing or empty: $IMAGE" >&2
@@ -96,6 +101,43 @@ if ! grep -Eqi 'El Torito|Boot record' <<< "$report"; then
 fi
 
 echo "$report"
+
+
+# --------------------------------------------------
+# Check architecture-specific UEFI loader when requested
+# --------------------------------------------------
+
+if [[ "$ARCH" == "arm64" ]]; then
+    echo
+    echo "Checking ARM64 UEFI bootloader..."
+    efi_listing="$(xorriso -indev "$IMAGE" -lsl /EFI/BOOT 2>&1)" || {
+        echo "ERROR: ISO does not contain an EFI/BOOT directory." >&2
+        echo "$efi_listing" >&2
+        exit 1
+    }
+    if ! grep -Fqi "BOOTAA64.EFI" <<< "$efi_listing"; then
+        echo "ERROR: ARM64 UEFI loader BOOTAA64.EFI is missing." >&2
+        echo "$efi_listing" >&2
+        exit 1
+    fi
+    echo "$efi_listing"
+    echo "FOUND: /EFI/BOOT/BOOTAA64.EFI"
+elif [[ "$ARCH" == "amd64" ]]; then
+    echo
+    echo "Checking AMD64 UEFI bootloader..."
+    efi_listing="$(xorriso -indev "$IMAGE" -lsl /EFI/BOOT 2>&1)" || {
+        echo "ERROR: ISO does not contain an EFI/BOOT directory." >&2
+        echo "$efi_listing" >&2
+        exit 1
+    }
+    if ! grep -Fqi "BOOTX64.EFI" <<< "$efi_listing"; then
+        echo "ERROR: AMD64 UEFI loader BOOTX64.EFI is missing." >&2
+        echo "$efi_listing" >&2
+        exit 1
+    fi
+    echo "$efi_listing"
+    echo "FOUND: /EFI/BOOT/BOOTX64.EFI"
+fi
 
 # --------------------------------------------------
 # Calculate SHA-256
