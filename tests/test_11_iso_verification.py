@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import re
 import subprocess
@@ -41,8 +40,8 @@ def test_iso_verifier_checks_live_payload_and_boot_record():
     for token in required_tokens:
         assert token in script
 
-    # Prevent regression to the unsupported command.
-    assert "-print" not in script
+    # Reject the previous unsupported xorriso command.
+    assert "-find / -type f -print" not in script
 
 
 def test_build_stages_and_verifies_temporary_iso_before_publish():
@@ -130,6 +129,14 @@ def test_verifier_does_not_claim_vm_boot_success():
     script = read("scripts/verify-iso.sh")
 
     assert "Boot testing is still required" in script
+
+    assert "does not prove" in script
+
+    assert "boots successfully" in script
+
+    assert "virtual machine boot" in script
+
+    assert "installer testing" in script
 
 
 def test_release_version_is_current():
