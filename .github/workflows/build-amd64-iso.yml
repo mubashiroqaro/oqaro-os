@@ -1,9 +1,7 @@
-
 name: Build OQARO OS AMD64 ISO
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - main
@@ -29,10 +27,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
-    defaults:
-      run:
-        shell: bash
-
     steps:
       - name: Checkout OQARO source
         uses: actions/checkout@v4
@@ -47,11 +41,11 @@ jobs:
           chmod +x scripts/*.sh
           bash scripts/validate-source.sh
 
-      - name: Run OQARO automated tests
+      - name: Run automated tests
         run: |
           python3 -m pytest -q tests/
 
-      - name: Validate AMD64 source configuration
+      - name: Validate AMD64 configuration
         run: |
           bash scripts/preflight-build.sh amd64
 
@@ -59,11 +53,9 @@ jobs:
     name: Build OQARO OS AMD64
     needs: validate
     runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
     timeout-minutes: 180
-
-    defaults:
-      run:
-        shell: bash
 
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -75,27 +67,18 @@ jobs:
 
       - name: Show build information
         run: |
-          echo "======================================"
-          echo "       OQARO OS AMD64 BUILD"
-          echo "======================================"
-
-          echo "Version:"
+          echo "OQARO OS AMD64 BUILD"
           cat VERSION
-
-          echo "Architecture:"
+          cat /etc/os-release
           uname -m
-
-          echo "Disk:"
           df -h
-
-          echo "Memory:"
           free -h
 
-      - name: Install Debian Live Build dependencies
+      - name: Install Debian Trixie build dependencies
         run: |
-          sudo apt-get update
+          apt-get update
 
-          sudo apt-get install -y \
+          apt-get install -y --no-install-recommends \
             live-build \
             debootstrap \
             squashfs-tools \
@@ -109,26 +92,32 @@ jobs:
             mtools \
             qemu-user-static \
             binfmt-support \
+            debian-archive-keyring \
             ca-certificates \
             python3 \
             rsync \
             curl \
             wget \
-            git
+            git \
+            file \
+            unsquashfs
 
           echo "Live Build version:"
           lb --version
 
-      - name: Validate build environment
+          echo "Firmware helper:"
+          test -f /usr/lib/live/build/chroot_firmware
+          ls -l /usr/lib/live/build/chroot_firmware
+
+      - name: Validate source and build environment
         run: |
           chmod +x scripts/*.sh
-
           bash scripts/validate-source.sh
           bash scripts/preflight-build.sh amd64
 
       - name: Build AMD64 ISO
         run: |
-          sudo bash scripts/build-iso.sh amd64
+          bash scripts/build-iso.sh amd64
 
       - name: Locate generated ISO
         id: locate
@@ -143,19 +132,13 @@ jobs:
           fi
 
           echo "iso_path=$ISO" >> "$GITHUB_OUTPUT"
-
           ls -lh "$ISO"
 
       - name: Verify generated ISO
         run: |
           ISO="${{ steps.locate.outputs.iso_path }}"
-
-          sudo bash scripts/verify-iso.sh "$ISO"
-
-          echo "ISO format:"
+          bash scripts/verify-iso.sh "$ISO"
           file "$ISO"
-
-          echo "Boot report:"
           xorriso -indev "$ISO" -report_el_torito plain
 
       - name: Generate SHA-256 checksum
@@ -175,7 +158,7 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-      - name: Generate successful build report
+      - name: Generate build report
         if: success()
         run: |
           {
@@ -183,12 +166,13 @@ jobs:
             echo ""
             echo "- Version: $(cat VERSION)"
             echo "- Architecture: AMD64"
-            echo "- Distribution: Debian 13 Trixie"
+            echo "- Build environment: Debian Trixie"
             echo "- ISO: ${{ steps.locate.outputs.iso_path }}"
             echo "- SHA-256: Generated"
             echo "- Artifact: oqaro-os-amd64-live-iso"
             echo ""
-            echo "Structural verification passed. VM boot testing is still required."
+            echo "Structural verification passed."
+            echo "A real VM boot test is still required."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate failure report
