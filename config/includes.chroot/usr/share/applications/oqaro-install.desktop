@@ -1,8 +1,10 @@
 [Desktop Entry]
 Name=Install OQARO OS
-Comment=Install OQARO OS to this computer
+GenericName=OQARO OS Installer
+Comment=Install OQARO Orion Edition on this computer
 Exec=pkexec calamares
-Icon=calamares
+Icon=oqaro-installer
 Terminal=false
 Type=Application
 Categories=System;
+StartupNotify=true
