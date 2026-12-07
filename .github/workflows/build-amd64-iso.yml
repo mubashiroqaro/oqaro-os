@@ -1,3 +1,4 @@
+
 name: Build OQARO OS AMD64 ISO
 
 on:
@@ -24,21 +25,25 @@ jobs:
   validate:
     name: Validate source and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Install validation dependencies
         run: |
           set -Eeuo pipefail
           sudo apt-get update
           sudo apt-get install -y python3 python3-pytest
-      - name: Validate source and preflight
+
+      - name: Validate source
         run: |
           set -Eeuo pipefail
           chmod +x scripts/*.sh
           bash scripts/validate-source.sh
           bash scripts/preflight-build.sh amd64
+
       - name: Run complete test suite
         run: |
           set -Eeuo pipefail
@@ -48,52 +53,113 @@ jobs:
     name: Build and verify AMD64 ISO
     needs: validate
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
     container:
       image: debian:trixie
-    timeout-minutes: 180
+      options: --privileged
+
     env:
       DEBIAN_FRONTEND: noninteractive
       ARCH: amd64
+
     defaults:
       run:
         shell: bash
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install Debian Trixie build dependencies
+
+      - name: Install Debian Trixie dependencies
         run: |
           set -Eeuo pipefail
+
           apt-get update
+
           apt-get install -y --no-install-recommends \
-            procps live-build debootstrap squashfs-tools xorriso \
-            grub-pc-bin grub-efi-amd64-bin syslinux-common \
-            syslinux-utils isolinux dosfstools mtools \
-            qemu-user-static binfmt-support debian-archive-keyring \
-            ca-certificates python3 rsync curl wget git file \
-            findutils coreutils
+            procps \
+            live-build \
+            debootstrap \
+            squashfs-tools \
+            xorriso \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            syslinux-common \
+            syslinux-utils \
+            isolinux \
+            dosfstools \
+            mtools \
+            qemu-user-static \
+            binfmt-support \
+            debian-archive-keyring \
+            ca-certificates \
+            python3 \
+            rsync \
+            curl \
+            wget \
+            git \
+            file \
+            findutils \
+            coreutils
+
           lb --version
+
+          command -v lb
+          command -v debootstrap
+          command -v xorriso
+          command -v unsquashfs
+
           test -x /usr/lib/live/build/chroot_firmware
-      - name: Validate source in Debian build environment
+
+      - name: Verify container mount permissions
         run: |
           set -Eeuo pipefail
+
+          mkdir -p /tmp/oqaro-mount-test
+
+          mount -t tmpfs tmpfs /tmp/oqaro-mount-test
+
+          test -d /tmp/oqaro-mount-test
+
+          umount /tmp/oqaro-mount-test
+
+          echo "Container mount permissions passed."
+
+      - name: Validate source in Debian environment
+        run: |
+          set -Eeuo pipefail
+
           chmod +x scripts/*.sh
+
           bash scripts/validate-source.sh
           bash scripts/preflight-build.sh amd64
-      - name: Build verified ISO
+
+      - name: Build OQARO OS ISO
         run: |
           set -Eeuo pipefail
+
           bash scripts/build-iso.sh amd64
-      - name: Verify published ISO and checksum
+
+      - name: Verify ISO and checksum
         run: |
           set -Eeuo pipefail
+
           VERSION="$(tr -d '[:space:]' < VERSION)"
+
           ISO="build/OQARO-OS-${VERSION}-amd64.iso"
+
           test -s "$ISO"
           test -s "$ISO.sha256"
+
           sha256sum --check "$ISO.sha256"
+
           bash scripts/verify-iso.sh "$ISO"
+
           file "$ISO"
-      - name: Upload release candidate
+          ls -lh "$ISO" "$ISO.sha256"
+
+      - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
           name: oqaro-os-amd64-live-iso
@@ -103,32 +169,42 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - name: Build summary
+
+      - name: Successful build report
         if: success()
         run: |
           {
-            echo "# OQARO OS AMD64 ISO build passed"
+            echo "# OQARO OS AMD64 Build Successful"
+            echo
             echo "- Version: $(cat VERSION)"
             echo "- Base: Debian 13 Trixie"
             echo "- Desktop: KDE Plasma"
             echo "- Init: systemd"
+            echo "- Architecture: AMD64"
+            echo "- ISO structural verification: Passed"
+            echo "- SHA-256 verification: Passed"
             echo "- Artifact: oqaro-os-amd64-live-iso"
-            echo "- Structural verification and checksum validation passed."
-            echo "- UEFI/BIOS VM boot and installer acceptance tests remain required."
+            echo
+            echo "VM boot and installer acceptance testing are still required."
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Failure summary
+
+      - name: Failure report
         if: failure()
         run: |
           {
-            echo "# OQARO OS build failed"
-            echo "Inspect the first failing step in the workflow logs."
+            echo "# OQARO OS AMD64 Build Failed"
             echo
-            echo "Build files:"
-            find build -maxdepth 4 -type f -printf '%p (%s bytes)\n' 2>/dev/null || true
+            echo "Inspect the first failing step in the Actions logs."
             echo
-            echo "Disk:"
+            echo "## Build files"
+            find build -maxdepth 5 -type f -printf '%p (%s bytes)\n' 2>/dev/null || true
+            echo
+            echo "## Disk"
             df -h || true
             echo
-            echo "Memory:"
+            echo "## Memory"
             free -h || true
+            echo
+            echo "## Mounts"
+            mount || true
           } >> "$GITHUB_STEP_SUMMARY"
