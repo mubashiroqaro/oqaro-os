@@ -72,7 +72,7 @@ jobs:
           apt-get install -y \
             live-build debootstrap squashfs-tools xorriso \
             grub-efi-arm64-bin dosfstools mtools qemu-user-static \
-            binfmt-support ca-certificates git python3 rsync \
+            binfmt-support ca-certificates git python3 procps rsync \
             curl wget file findutils coreutils debian-archive-keyring
           test "$(dpkg --print-architecture)" = arm64
           lb --version
