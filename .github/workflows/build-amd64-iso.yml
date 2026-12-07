@@ -2,10 +2,8 @@ name: Build OQARO OS AMD64 ISO
 
 on:
   workflow_dispatch:
-
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'scripts/**'
       - 'config/**'
@@ -24,265 +22,111 @@ concurrency:
 
 jobs:
   validate:
-    name: Validate OQARO source and tests
+    name: Validate source and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-
-    defaults:
-      run:
-        shell: bash
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout OQARO source
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Install test dependencies
+      - name: Install validation dependencies
         run: |
           set -Eeuo pipefail
-
           sudo apt-get update
-          sudo apt-get install -y \
-            python3 \
-            python3-pytest
-
-      - name: Validate shell and Python source
+          sudo apt-get install -y python3 python3-pytest
+      - name: Validate source and preflight
         run: |
           set -Eeuo pipefail
-
           chmod +x scripts/*.sh
           bash scripts/validate-source.sh
-
-      - name: Run automated tests
-        run: |
-          set -Eeuo pipefail
-
-          python3 -m pytest -q tests/
-
-      - name: Validate AMD64 configuration
-        run: |
-          set -Eeuo pipefail
-
           bash scripts/preflight-build.sh amd64
+      - name: Run complete test suite
+        run: |
+          set -Eeuo pipefail
+          python3 -m pytest -q
 
   build:
-    name: Build OQARO OS AMD64
+    name: Build and verify AMD64 ISO
     needs: validate
     runs-on: ubuntu-24.04
-
     container:
       image: debian:trixie
-
     timeout-minutes: 180
-
     env:
       DEBIAN_FRONTEND: noninteractive
       ARCH: amd64
-
     defaults:
       run:
         shell: bash
-
     steps:
-      - name: Checkout OQARO source
+      - name: Checkout
         uses: actions/checkout@v4
-
       - name: Install Debian Trixie build dependencies
         run: |
           set -Eeuo pipefail
-
           apt-get update
-
           apt-get install -y --no-install-recommends \
-            procps \
-            live-build \
-            debootstrap \
-            squashfs-tools \
-            xorriso \
-            grub-pc-bin \
-            grub-efi-amd64-bin \
-            syslinux-common \
-            syslinux-utils \
-            isolinux \
-            dosfstools \
-            mtools \
-            qemu-user-static \
-            binfmt-support \
-            debian-archive-keyring \
-            ca-certificates \
-            python3 \
-            rsync \
-            curl \
-            wget \
-            git \
-            file \
-            findutils \
-            coreutils
-
-          echo "Live Build version:"
+            procps live-build debootstrap squashfs-tools xorriso \
+            grub-pc-bin grub-efi-amd64-bin syslinux-common \
+            syslinux-utils isolinux dosfstools mtools \
+            qemu-user-static binfmt-support debian-archive-keyring \
+            ca-certificates python3 rsync curl wget git file \
+            findutils coreutils
           lb --version
-
-          echo "Firmware helper:"
-          if [[ -f /usr/lib/live/build/chroot_firmware ]]; then
-            ls -l /usr/lib/live/build/chroot_firmware
-          else
-            echo "::error::Debian Live Build firmware helper was not found."
-            dpkg -L live-build | grep -E 'chroot_firmware$' || true
-            exit 1
-          fi
-
-      - name: Show build information
+          test -x /usr/lib/live/build/chroot_firmware
+      - name: Validate source in Debian build environment
         run: |
           set -Eeuo pipefail
-
-          echo "======================================"
-          echo "       OQARO OS AMD64 BUILD"
-          echo "======================================"
-
-          echo
-          echo "OQARO version:"
-          cat VERSION
-
-          echo
-          echo "Build operating system:"
-          cat /etc/os-release
-
-          echo
-          echo "Build architecture:"
-          uname -m
-
-          echo
-          echo "Disk space:"
-          df -h
-
-          echo
-          echo "Disk inodes:"
-          df -i
-
-          echo
-          echo "Memory:"
-          free -h
-
-          echo
-          echo "Live Build:"
-          lb --version
-
-          echo
-          echo "======================================"
-
-      - name: Validate source and build environment
-        run: |
-          set -Eeuo pipefail
-
           chmod +x scripts/*.sh
-
           bash scripts/validate-source.sh
           bash scripts/preflight-build.sh amd64
-
-      - name: Build AMD64 ISO
+      - name: Build verified ISO
         run: |
           set -Eeuo pipefail
-
           bash scripts/build-iso.sh amd64
-
-      - name: Locate generated ISO
-        id: locate
+      - name: Verify published ISO and checksum
         run: |
           set -Eeuo pipefail
-
           VERSION="$(tr -d '[:space:]' < VERSION)"
           ISO="build/OQARO-OS-${VERSION}-amd64.iso"
-
-          if [[ ! -s "$ISO" ]]; then
-            echo "::error::Expected ISO was not generated."
-            echo "Expected path: $ISO"
-
-            if [[ -d build ]]; then
-              find build -maxdepth 5 -type f -print
-            fi
-
-            exit 1
-          fi
-
-          echo "iso_path=$ISO" >> "$GITHUB_OUTPUT"
-
-          echo "Generated ISO:"
-          ls -lh "$ISO"
-
-      - name: Verify generated ISO
-        run: |
-          set -Eeuo pipefail
-
-          ISO="${{ steps.locate.outputs.iso_path }}"
-
+          test -s "$ISO"
+          test -s "$ISO.sha256"
+          sha256sum --check "$ISO.sha256"
           bash scripts/verify-iso.sh "$ISO"
-
-          echo "ISO file information:"
           file "$ISO"
-
-          echo "ISO boot information:"
-          xorriso -indev "$ISO" -report_el_torito plain
-
-      - name: Generate SHA-256 checksum
-        run: |
-          set -Eeuo pipefail
-
-          ISO="${{ steps.locate.outputs.iso_path }}"
-
-          sha256sum "$ISO" > "$ISO.sha256"
-
-          echo "Generated checksum:"
-          cat "$ISO.sha256"
-
-      - name: Upload OQARO ISO artifact
+      - name: Upload release candidate
         uses: actions/upload-artifact@v4
         with:
           name: oqaro-os-amd64-live-iso
           path: |
-            ${{ steps.locate.outputs.iso_path }}
-            ${{ steps.locate.outputs.iso_path }}.sha256
+            build/OQARO-OS-*-amd64.iso
+            build/OQARO-OS-*-amd64.iso.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-      - name: Generate build report
+      - name: Build summary
         if: success()
         run: |
-          set -Eeuo pipefail
-
           {
-            echo "# OQARO OS AMD64 Build Successful"
-            echo
+            echo "# OQARO OS AMD64 ISO build passed"
             echo "- Version: $(cat VERSION)"
-            echo "- Architecture: AMD64"
-            echo "- Distribution: Debian 13 Trixie"
+            echo "- Base: Debian 13 Trixie"
             echo "- Desktop: KDE Plasma"
-            echo "- Init system: systemd"
-            echo "- ISO: ${{ steps.locate.outputs.iso_path }}"
-            echo "- SHA-256: Generated"
+            echo "- Init: systemd"
             echo "- Artifact: oqaro-os-amd64-live-iso"
-            echo
-            echo "ISO structural verification passed."
-            echo "A real virtual machine boot test is still required."
+            echo "- Structural verification and checksum validation passed."
+            echo "- UEFI/BIOS VM boot and installer acceptance tests remain required."
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Generate failure report
+      - name: Failure summary
         if: failure()
         run: |
-          set -Eeuo pipefail
-
           {
-            echo "# OQARO OS AMD64 Build Failed"
+            echo "# OQARO OS build failed"
+            echo "Inspect the first failing step in the workflow logs."
             echo
-            echo "Review the failed workflow step in the Actions log."
+            echo "Build files:"
+            find build -maxdepth 4 -type f -printf '%p (%s bytes)\n' 2>/dev/null || true
             echo
-            echo "Build directory contents:"
-            if [[ -d build ]]; then
-              find build -maxdepth 5 -type f -print
-            else
-              echo "The build directory has not been created."
-            fi
-            echo
-            echo "Disk space:"
+            echo "Disk:"
             df -h || true
             echo
             echo "Memory:"
