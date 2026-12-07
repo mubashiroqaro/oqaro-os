@@ -141,6 +141,7 @@ jobs:
 
           bash scripts/build-iso.sh amd64
 
+      # FIX: Verify the checksum from inside the build directory.
       - name: Verify ISO and checksum
         run: |
           set -Eeuo pipefail
@@ -148,16 +149,28 @@ jobs:
           VERSION="$(tr -d '[:space:]' < VERSION)"
 
           ISO="build/OQARO-OS-${VERSION}-amd64.iso"
+          CHECKSUM="${ISO}.sha256"
 
+          echo "Checking generated ISO..."
           test -s "$ISO"
-          test -s "$ISO.sha256"
 
-          sha256sum --check "$ISO.sha256"
+          echo "Checking checksum file..."
+          test -s "$CHECKSUM"
 
+          echo "Verifying SHA-256 checksum..."
+          (
+            cd build
+            sha256sum --check "$(basename "$CHECKSUM")"
+          )
+
+          echo "Running ISO structural verification..."
           bash scripts/verify-iso.sh "$ISO"
 
+          echo "Checking ISO file type..."
           file "$ISO"
-          ls -lh "$ISO" "$ISO.sha256"
+
+          echo "Generated files:"
+          ls -lh "$ISO" "$CHECKSUM"
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
