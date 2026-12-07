@@ -24,13 +24,15 @@ DEBIAN_SECURITY="https://security.debian.org/debian-security"
 case "$ARCH" in
     amd64)
         KERNEL_PACKAGE="linux-image-amd64"
+        BOOTLOADERS="grub-efi,syslinux"
         ;;
     arm64)
         KERNEL_PACKAGE="linux-image-arm64"
+        BOOTLOADERS="grub-efi"
         ;;
     *)
-        echo "ERROR: Unsupported architecture: $ARCH"
-        echo "Usage: sudo bash scripts/build-iso.sh [amd64|arm64]"
+        echo "ERROR: Unsupported architecture: $ARCH" >&2
+        echo "Usage: sudo bash scripts/build-iso.sh [amd64|arm64]" >&2
         exit 2
         ;;
 esac
@@ -40,12 +42,12 @@ esac
 # ------------------------------------------------------------
 
 if [[ "$EUID" -ne 0 ]]; then
-    echo "ERROR: Run this script with sudo."
+    echo "ERROR: Run this script with sudo." >&2
     exit 1
 fi
 
 if [[ ! -s "$ROOT/VERSION" ]]; then
-    echo "ERROR: VERSION file missing or empty."
+    echo "ERROR: VERSION file missing or empty." >&2
     exit 1
 fi
 
@@ -61,6 +63,7 @@ echo "Architecture : $ARCH"
 echo "Distribution : Debian 13 Trixie"
 echo "Desktop      : KDE Plasma"
 echo "Init system  : systemd"
+echo "Bootloaders  : $BOOTLOADERS"
 echo "=================================================="
 
 # ------------------------------------------------------------
@@ -71,13 +74,14 @@ REQUIRED_FILES=(
     "$ROOT/VERSION"
     "$ROOT/scripts/preflight-build.sh"
     "$ROOT/scripts/install-oqaro-apps.sh"
+    "$ROOT/scripts/patch-live-build-contents.sh"
     "$ROOT/scripts/verify-iso.sh"
     "$ROOT/config/package-lists/oqaro-desktop.list.chroot"
 )
 
 for item in "${REQUIRED_FILES[@]}"; do
     if [[ ! -e "$item" ]]; then
-        echo "ERROR: Required source missing: $item"
+        echo "ERROR: Required source missing: $item" >&2
         exit 1
     fi
 done
@@ -88,7 +92,7 @@ done
 
 for tool in lb debootstrap xorriso sha256sum; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "ERROR: Missing build tool: $tool"
+        echo "ERROR: Missing build tool: $tool" >&2
         exit 1
     fi
 done
@@ -127,6 +131,10 @@ mkdir -p "$WORK"
 
 cp -a "$ROOT/config" "$WORK/config"
 
+CONFIG="$WORK/config"
+BEFORE_PACKAGES="$CONFIG/includes.chroot_before_packages"
+INCLUDES_CHROOT="$CONFIG/includes.chroot"
+
 # ------------------------------------------------------------
 # STEP 3: PRE-PACKAGE CHROOT CONFIGURATION
 # ------------------------------------------------------------
@@ -134,35 +142,21 @@ cp -a "$ROOT/config" "$WORK/config"
 echo
 echo "[3/10] Preparing package installation environment..."
 
-CONFIG="$WORK/config"
-BEFORE_PACKAGES="$CONFIG/includes.chroot_before_packages"
-INCLUDES_CHROOT="$CONFIG/includes.chroot"
-
 mkdir -p "$BEFORE_PACKAGES/usr/sbin"
 mkdir -p "$BEFORE_PACKAGES/etc/apt/sources.list.d"
 mkdir -p "$INCLUDES_CHROOT"
 mkdir -p "$CONFIG/hooks/live"
 
-# ------------------------------------------------------------
-# Service policy BEFORE package installation
-# ------------------------------------------------------------
-
+# Prevent package scripts from starting services in the build chroot.
 cat > "$BEFORE_PACKAGES/usr/sbin/policy-rc.d" <<'POLICY_EOF'
 #!/bin/sh
-
-# OQARO OS build policy.
-# Prevent package scripts from starting services during image creation.
-# This temporary file is removed before the final image is published.
-
+# Temporary OQARO build policy.
 exit 101
 POLICY_EOF
 
 chmod 755 "$BEFORE_PACKAGES/usr/sbin/policy-rc.d"
 
-# ------------------------------------------------------------
-# Debian security repository BEFORE package installation
-# ------------------------------------------------------------
-
+# Debian security repository.
 cat > "$BEFORE_PACKAGES/etc/apt/sources.list.d/oqaro-security.sources" <<EOF
 Types: deb
 URIs: $DEBIAN_SECURITY
@@ -171,17 +165,13 @@ Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 EOF
 
-# ------------------------------------------------------------
-# OQARO applications
-# ------------------------------------------------------------
-
+# Install OQARO applications into the target filesystem.
 echo "Installing OQARO applications..."
 
-bash "$ROOT/scripts/install-oqaro-apps.sh" \
-    "$INCLUDES_CHROOT"
+bash "$ROOT/scripts/install-oqaro-apps.sh" "$INCLUDES_CHROOT"
 
 # ------------------------------------------------------------
-# STEP 4: KERNEL AND SYSTEMD PACKAGE CONFIGURATION
+# STEP 4: KERNEL AND SYSTEMD
 # ------------------------------------------------------------
 
 echo
@@ -194,15 +184,12 @@ printf '%s\n' "$KERNEL_PACKAGE" \
 
 if grep -R -nE '^[[:space:]]*live-config-sysvinit([[:space:]]|$)' \
     "$CONFIG/package-lists" 2>/dev/null; then
-
-    echo "ERROR: SysVinit backend detected."
-    echo "Remove live-config-sysvinit from the package lists."
+    echo "ERROR: SysVinit backend detected." >&2
     exit 1
 fi
 
 if ! grep -R -qE '^[[:space:]]*live-config-systemd([[:space:]]|$)' \
     "$CONFIG/package-lists"; then
-
     printf '%s\n' live-config-systemd \
         >> "$CONFIG/package-lists/oqaro-kernel.list.chroot"
 fi
@@ -250,47 +237,9 @@ rm -f \
     "$CONFIG/common" \
     "$CONFIG/source"
 
-# ------------------------------------------------------------
-# Debian Contents index compatibility
-# ------------------------------------------------------------
+echo "Checking Debian Trixie firmware helper..."
 
-LIVE_BUILD_HELPER=""
-
-for directory in /usr/lib/live/build /usr/share/live/build; do
-    if [[ -d "$directory" ]]; then
-        LIVE_BUILD_HELPER="$(
-            find "$directory" \
-                -type f \
-                -name "lb_chroot_linux-image" \
-                -print -quit
-        )"
-
-        [[ -n "$LIVE_BUILD_HELPER" ]] && break
-    fi
-done
-
-if [[ -z "$LIVE_BUILD_HELPER" ]]; then
-    echo "ERROR: Cannot locate lb_chroot_linux-image."
-    exit 1
-fi
-
-if grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/Contents-' \
-    "$LIVE_BUILD_HELPER"; then
-
-    sed -i \
-        's|/dists/${LB_PARENT_DISTRIBUTION}/Contents-|/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-|g' \
-        "$LIVE_BUILD_HELPER"
-fi
-
-if ! grep -Fq '/dists/${LB_PARENT_DISTRIBUTION}/main/Contents-' \
-    "$LIVE_BUILD_HELPER"; then
-
-    echo "ERROR: Debian Contents index compatibility check failed."
-    echo "Helper: $LIVE_BUILD_HELPER"
-    exit 1
-fi
-
-echo "Live Build helper checked."
+bash "$ROOT/scripts/patch-live-build-contents.sh"
 
 # ------------------------------------------------------------
 # STEP 7: LIVE BUILD CONFIGURATION
@@ -314,6 +263,7 @@ lb config \
     --security false \
     --keyring-packages debian-archive-keyring \
     --binary-images iso-hybrid \
+    --bootloaders "$BOOTLOADERS" \
     --debian-installer live \
     --debian-installer-gui true \
     --apt-recommends true \
@@ -325,27 +275,31 @@ echo
 echo "Checking Live Build configuration..."
 
 if ! grep -Fxq 'LB_INITSYSTEM="systemd"' "$CONFIG/common"; then
-    echo "ERROR: Live Build systemd configuration was not saved."
+    echo "ERROR: Live Build systemd configuration was not saved." >&2
     grep -n 'LB_INITSYSTEM' "$CONFIG/common" || true
     exit 1
 fi
 
-echo "Confirmed: systemd init system."
+if ! grep -Fq "LB_BOOTLOADERS=" "$CONFIG/common"; then
+    echo "ERROR: Bootloader configuration was not saved." >&2
+    exit 1
+fi
+
+echo "Confirmed: systemd and bootloader configuration."
 
 if grep -R -nE 'trixie/updates|archive.ubuntu.com/ubuntu|debian//' \
     "$CONFIG" 2>/dev/null; then
-
-    echo "ERROR: Incorrect repository configuration detected."
+    echo "ERROR: Incorrect repository configuration detected." >&2
     exit 1
 fi
 
 if [[ ! -x "$BEFORE_PACKAGES/usr/sbin/policy-rc.d" ]]; then
-    echo "ERROR: Pre-package service policy is missing."
+    echo "ERROR: Pre-package service policy is missing." >&2
     exit 1
 fi
 
 if [[ ! -x "$HOOK" ]]; then
-    echo "ERROR: Final cleanup hook is missing."
+    echo "ERROR: Final cleanup hook is missing." >&2
     exit 1
 fi
 
@@ -362,9 +316,6 @@ echo "This stage may take several minutes."
 cd "$WORK"
 mkdir -p "$BUILD_DIR"
 
-# These variables help systemd-aware package scripts operate
-# without expecting a running system manager in the build chroot.
-
 export SYSTEMD_OFFLINE=1
 export DEBIAN_FRONTEND=noninteractive
 export DEBCONF_NONINTERACTIVE_SEEN=true
@@ -373,11 +324,8 @@ echo "SYSTEMD_OFFLINE=$SYSTEMD_OFFLINE"
 echo "DEBIAN_FRONTEND=$DEBIAN_FRONTEND"
 
 set +e
-
 lb build 2>&1 | tee "$LOG"
-
 BUILD_STATUS=${PIPESTATUS[0]}
-
 set -e
 
 # ------------------------------------------------------------
@@ -385,7 +333,6 @@ set -e
 # ------------------------------------------------------------
 
 if [[ "$BUILD_STATUS" -ne 0 ]]; then
-
     echo
     echo "=================================================="
     echo "                OQARO BUILD FAILED"
@@ -396,37 +343,31 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
 
     echo
     echo "========== LAST 300 BUILD LOG LINES =========="
-
     tail -n 300 "$LOG" || true
 
     echo
     echo "========== SYSTEMD / DBUS CONTEXT =========="
-
     grep -ni -B 20 -A 30 \
         -E 'system scope bus|system_bus_socket|Failed to open connection|systemctl.*failed' \
         "$LOG" | tail -n 200 || true
 
     echo
     echo "========== DPKG ERRORS =========="
-
     grep -ni -B 15 -A 25 \
         -E 'dpkg: error|E: Sub-process|returned error|dependency problems|unmet dependencies|post-installation script returned error|error processing package' \
         "$LOG" | tail -n 200 || true
 
     echo
     echo "========== DISK SPACE =========="
-
     df -h
     df -i
 
     echo
     echo "========== MEMORY =========="
-
     free -h
 
     echo
     echo "========== BUILD DIRECTORY SIZE =========="
-
     du -sh "$WORK" "$BUILD_DIR" 2>/dev/null || true
 
     echo
@@ -445,34 +386,31 @@ echo
 echo "[9/10] Locating and verifying generated ISO..."
 
 shopt -s nullglob
-
 IMAGES=("$WORK"/*.iso)
-
 shopt -u nullglob
 
 if [[ "${#IMAGES[@]}" -ne 1 ]]; then
-    echo "ERROR: Expected exactly one ISO."
-    echo "Found: ${#IMAGES[@]}"
+    echo "ERROR: Expected exactly one ISO." >&2
+    echo "Found: ${#IMAGES[@]}" >&2
     printf '%s\n' "${IMAGES[@]}"
     exit 1
 fi
 
 SOURCE_ISO="${IMAGES[0]}"
 
-TARGET="$BUILD_DIR/OQARO-OS-${VERSION}-${ARCH}.iso"
-TEMP_TARGET="${TARGET}.partial"
+target="$BUILD_DIR/OQARO-OS-${VERSION}-${ARCH}.iso"
+tmp_target="$target.partial"
 
-rm -f "$TEMP_TARGET"
+rm -f "$tmp_target"
+cp "$SOURCE_ISO" "$tmp_target"
 
-cp "$SOURCE_ISO" "$TEMP_TARGET"
-
-if [[ ! -s "$TEMP_TARGET" ]]; then
-    echo "ERROR: Generated ISO is empty."
+if [[ ! -s "$tmp_target" ]]; then
+    echo "ERROR: Generated ISO is empty." >&2
     exit 1
 fi
 
-# Ensure the temporary build policy was not included in the image.
-if xorriso -osirrox on -indev "$TEMP_TARGET" \
+# Ensure the temporary policy was not included in the final filesystem.
+if xorriso -osirrox on -indev "$tmp_target" \
     -extract /live/filesystem.squashfs "$WORK/filesystem-check.squashfs" \
     >/dev/null 2>&1; then
 
@@ -480,8 +418,8 @@ if xorriso -osirrox on -indev "$TEMP_TARGET" \
         if unsquashfs -ll "$WORK/filesystem-check.squashfs" 2>/dev/null \
             | grep -q 'usr/sbin/policy-rc.d'; then
 
-            echo "ERROR: Temporary policy-rc.d is present in the final filesystem."
-            rm -f "$TEMP_TARGET" "$WORK/filesystem-check.squashfs"
+            echo "ERROR: Temporary policy-rc.d is present in final filesystem." >&2
+            rm -f "$tmp_target" "$WORK/filesystem-check.squashfs"
             exit 1
         fi
     fi
@@ -489,9 +427,9 @@ if xorriso -osirrox on -indev "$TEMP_TARGET" \
     rm -f "$WORK/filesystem-check.squashfs"
 fi
 
-bash "$ROOT/scripts/verify-iso.sh" "$TEMP_TARGET"
+bash "$ROOT/scripts/verify-iso.sh" "$tmp_target"
 
-xorriso -indev "$TEMP_TARGET" -report_el_torito plain
+xorriso -indev "$tmp_target" -report_el_torito plain
 
 # ------------------------------------------------------------
 # STEP 10: PUBLISH ISO
@@ -500,9 +438,8 @@ xorriso -indev "$TEMP_TARGET" -report_el_torito plain
 echo
 echo "[10/10] Publishing ISO and checksum..."
 
-mv "$TEMP_TARGET" "$TARGET"
-
-sha256sum "$TARGET" > "$TARGET.sha256"
+mv "$tmp_target" "$target"
+sha256sum "$target" > "$target.sha256"
 
 echo
 echo "=================================================="
@@ -513,14 +450,15 @@ echo "Version      : $VERSION"
 echo "Architecture : $ARCH"
 echo "Distribution : Debian 13 Trixie"
 echo "Init system  : systemd"
-echo "ISO          : $TARGET"
-echo "Checksum     : $TARGET.sha256"
+echo "ISO          : $target"
+echo "Checksum     : $target.sha256"
 echo "Build log    : $LOG"
 
 echo
-ls -lh "$TARGET" "$TARGET.sha256"
+ls -lh "$target" "$target.sha256"
 
 echo
-echo "OQARO OS ISO build and verification completed."
+echo "OQARO OS ISO structural build verification completed."
+echo "A real UEFI/BIOS VM boot test is still required."
 
 echo "=================================================="
