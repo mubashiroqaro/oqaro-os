@@ -122,5 +122,8 @@ echo "have passed structural verification."
 echo
 echo "IMPORTANT:"
 echo "This check does not prove that the operating system"
-echo "boots successfully. UEFI/BIOS virtual machine boot"
-echo "and installer testing are still required."
+echo "boots successfully."
+
+echo "Boot testing is still required."
+echo "UEFI/BIOS virtual machine boot and installer testing"
+echo "must be completed separately."
