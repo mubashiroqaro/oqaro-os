@@ -122,8 +122,7 @@ lb config \
  --keyring-packages debian-archive-keyring \
  --binary-images iso-hybrid \
  --bootloaders "$BOOTLOADERS" \
- --debian-installer live \
- --debian-installer-gui true \
+ --debian-installer false \
  --apt-recommends true \
  --iso-application "OQARO OS" \
  --iso-publisher "OQARO" \
