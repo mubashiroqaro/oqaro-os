@@ -122,5 +122,7 @@ echo "architecture-specific UEFI loader passed structural checks."
 echo
 echo "IMPORTANT: Structural verification does not prove that"
 echo "Boot testing is still required."
+echo "This check does not confirm that OQARO boots successfully."
 echo "The operating system has not yet been proven to boot successfully."
+echo "A virtual machine boot test and installer testing remain required."
 echo "VM boot and installer acceptance testing remain required."

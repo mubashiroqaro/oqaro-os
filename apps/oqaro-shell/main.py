@@ -34,15 +34,15 @@ window.oqaro-desktop { background: #070b1b; color: #f4f7ff; }
 .top-panel { background: rgba(8,14,30,.72); border: 1px solid rgba(164,190,235,.15); border-radius: 0 0 16px 16px; padding: 8px 18px; }
 .brand { color: #f4f7ff; font-size: 14px; font-weight: 850; letter-spacing: 2px; }
 .dim { color: #a9bad7; }
-.desktop-icon { background: rgba(10,22,48,.42); border: 1px solid rgba(160,190,240,.10); border-radius: 13px; padding: 10px 7px; min-width: 88px; min-height: 82px; }
-.desktop-icon:hover { background: rgba(62,95,160,.65); border-color: rgba(165,205,255,.65); }
+.desktop-icon { background: rgba(10,22,48,.38); border: 1px solid rgba(160,190,240,.12); border-radius: 16px; padding: 10px 7px; min-width: 88px; min-height: 82px; transition: 180ms ease; }
+.desktop-icon:hover { background: rgba(62,95,160,.72); border-color: rgba(165,205,255,.72); box-shadow: 0 8px 28px rgba(0,0,0,.22); }
 .desktop-icon label { color: #eef4ff; font-size: 11px; }
-.glass { background: rgba(10,19,42,.88); border: 1px solid rgba(155,190,245,.28); border-radius: 20px; padding: 16px; }
+.glass { background: rgba(10,19,42,.82); border: 1px solid rgba(155,190,245,.24); border-radius: 24px; padding: 18px; box-shadow: 0 18px 55px rgba(0,0,0,.24); }
 .launcher { background: rgba(10,18,39,.97); border: 1px solid rgba(129,171,238,.36); border-radius: 22px; padding: 18px; }
 .launcher button, .glass button, .panel button { color: #eef4ff; }
-.app-tile { background: rgba(31,49,82,.72); border: 1px solid rgba(151,183,230,.16); border-radius: 13px; padding: 11px; min-width: 112px; min-height: 78px; }
+.app-tile { background: rgba(31,49,82,.62); border: 1px solid rgba(151,183,230,.16); border-radius: 16px; padding: 12px; min-width: 112px; min-height: 78px; transition: 180ms ease; }
 .app-tile:hover { background: rgba(63,100,163,.82); border-color: #9dcaff; }
-.dock { background: rgba(9,17,37,.86); border: 1px solid rgba(170,198,244,.30); border-radius: 19px; padding: 7px 12px; }
+.dock { background: rgba(9,17,37,.78); border: 1px solid rgba(170,198,244,.26); border-radius: 24px; padding: 8px 13px; box-shadow: 0 14px 42px rgba(0,0,0,.30); }
 .dock button { min-width: 42px; min-height: 42px; border-radius: 12px; }
 .dock button:hover { background: rgba(93,143,218,.35); }
 .accent { color: #83c7ff; }
