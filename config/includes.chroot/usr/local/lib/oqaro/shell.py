@@ -24,7 +24,7 @@ APPS = [
     ("Recovery", "drive-harddisk", ["oqaro-recovery"], "System"),
     ("Virtual Desktops", "preferences-desktop-display", ["oqaro-desktops"], "System"),
     ("Lock Screen", "system-lock-screen", ["oqaro-lock"], "System"),
-    ("Diagnostics", "utilities-system-monitor", ["oqaro-diagnostics"], "System"),
+    ("System Diagnostics", "utilities-system-monitor", ["oqaro-diagnostics"], "System"),
     ("Workspaces", "preferences-desktop-display", ["oqaro-workspaces"], "System"),
 ]
 CSS = b"""
