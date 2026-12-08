@@ -3,6 +3,19 @@ name: Build OQARO OS AMD64 ISO
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'config/**'
+      - 'apps/**'
+      - 'tests/**'
+      - 'VERSION'
+      - 'oqaro-os.toml'
+      - 'README.md'
+      - 'docs/**'
+      - 'desktop/**'
+      - '.github/workflows/build-amd64-iso.yml'
   push:
     branches: [main]
     paths:
@@ -164,7 +177,7 @@ jobs:
           )
 
           echo "Running ISO structural verification..."
-          bash scripts/verify-iso.sh "$ISO"
+          bash scripts/verify-iso.sh "$ISO" amd64
 
           echo "Checking ISO file type..."
           file "$ISO"

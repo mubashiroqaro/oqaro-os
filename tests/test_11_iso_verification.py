@@ -43,6 +43,12 @@ def test_iso_verifier_checks_live_payload_and_boot_record():
     # Reject the previous unsupported xorriso command.
     assert "-find / -type f -print" not in script
 
+    # FAT 8.3 directory listings split the extension into a separate column.
+    # Verify the actual path by extracting it, not by grepping mdir's display.
+    assert 'mcopy -i "$EFI_IMAGE" "::/EFI/BOOT/$EFI_LOADER"' in script
+    assert 'for cmd in xorriso sha256sum grep mdir mcopy mktemp;' in script
+    assert 'grep -Fqi "$EFI_LOADER" <<< "$EFI_LISTING"' not in script
+
 
 def test_build_stages_and_verifies_temporary_iso_before_publish():
     script = read("scripts/build-iso.sh")
@@ -53,7 +59,7 @@ def test_build_stages_and_verifies_temporary_iso_before_publish():
     )
 
     verify = script.find(
-        'bash "$ROOT/scripts/verify-iso.sh" "$TMP_TARGET"'
+        'bash "$ROOT/scripts/verify-iso.sh" "$TMP_TARGET" "$ARCH"'
     )
 
     publish = script.find(

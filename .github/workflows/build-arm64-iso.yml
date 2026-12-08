@@ -1,0 +1,125 @@
+name: Build OQARO OS ARM64 ISO
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'config/**'
+      - 'apps/**'
+      - 'tests/**'
+      - 'VERSION'
+      - 'oqaro-os.toml'
+      - 'README.md'
+      - 'docs/**'
+      - 'desktop/**'
+      - '.github/workflows/build-arm64-iso.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'config/**'
+      - 'apps/**'
+      - 'tests/**'
+      - 'VERSION'
+      - 'oqaro-os.toml'
+      - '.github/workflows/build-arm64-iso.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oqaro-arm64-iso-build
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate source and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install validation dependencies
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-pytest
+      - name: Validate source and run tests
+        run: |
+          set -Eeuo pipefail
+          chmod +x scripts/*.sh
+          bash scripts/validate-source.sh
+          bash scripts/preflight-build.sh arm64
+          python3 -m pytest -q
+
+  build:
+    name: Build and verify ARM64 ISO
+    needs: validate
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    container:
+      image: debian:trixie
+      options: --privileged
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install ARM64 Debian Live Build dependencies
+        run: |
+          set -Eeuo pipefail
+          apt-get update
+          apt-get install -y \
+            live-build debootstrap squashfs-tools xorriso \
+            grub-efi-arm64-bin dosfstools mtools qemu-user-static \
+            binfmt-support ca-certificates git python3 procps rsync \
+            curl wget file findutils coreutils debian-archive-keyring
+          test "$(dpkg --print-architecture)" = arm64
+          lb --version
+          command -v grub-mkstandalone
+      - name: Validate ARM64 build host
+        run: |
+          set -Eeuo pipefail
+          chmod +x scripts/*.sh
+          env OQARO_PREFLIGHT_HOST=1 bash scripts/preflight-build.sh arm64
+      - name: Build OQARO OS ARM64 ISO
+        run: |
+          set -Eeuo pipefail
+          bash scripts/build-iso.sh arm64
+      - name: Verify ARM64 ISO, UEFI loader and checksum
+        run: |
+          set -Eeuo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          ISO="build/OQARO-OS-${VERSION}-arm64.iso"
+          test -s "$ISO"
+          test -s "${ISO}.sha256"
+          (cd build && sha256sum --check "$(basename "${ISO}.sha256")")
+          bash scripts/verify-iso.sh "$ISO" arm64
+          file "$ISO"
+          ls -lh "$ISO" "${ISO}.sha256"
+      - name: Upload ARM64 ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oqaro-os-arm64-live-iso
+          path: |
+            build/OQARO-OS-*-arm64.iso
+            build/OQARO-OS-*-arm64.iso.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Build report
+        if: always()
+        run: |
+          {
+            echo "# OQARO OS ARM64 build"
+            echo
+            echo "- Runner architecture: $(dpkg --print-architecture)"
+            echo "- Debian base: Debian 13 Trixie"
+            echo "- Kernel package: linux-image-arm64"
+            echo "- UEFI loader expected: EFI/BOOT/BOOTAA64.EFI"
+            echo "- ISO artifact is published only after structural and checksum verification."
+            echo "- UTM boot and installer acceptance testing remain a separate requirement."
+          } >> "$GITHUB_STEP_SUMMARY"

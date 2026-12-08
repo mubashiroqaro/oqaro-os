@@ -24,3 +24,12 @@ def test_greeter_supports_user_password_and_session():
 def test_theme_assets_are_branded():
     svg = (THEME / "background.svg").read_text()
     assert "#071326" in svg and "#321b52" in svg
+
+
+def test_live_session_identity_is_oqaro_orion():
+    live_config = ROOT / "config/includes.chroot/etc/live/config.conf.d/10-oqaro-branding.conf"
+    assert live_config.is_file()
+    content = live_config.read_text()
+    assert 'LIVE_USER_FULLNAME="OQARO Orion"' in content
+    assert 'LIVE_HOSTNAME="oqaro-orion"' in content
+    assert "Debian Live user" not in content

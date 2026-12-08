@@ -155,3 +155,10 @@ btrfs-progs
 
 live-config
 live-config-systemd
+
+# OQARO infrastructure runtime
+qemu-system-x86
+qemu-utils
+libvirt-daemon-system
+libvirt-clients
+virtinst

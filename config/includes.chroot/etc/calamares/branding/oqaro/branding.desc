@@ -1,0 +1,17 @@
+---
+componentName: OQARO OS
+welcomeStyle: sidebar
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1080px,680px
+productName: OQARO OS
+shortProductName: OQARO
+version: 1.3.0
+shortVersion: 1.3
+versionedName: OQARO OS 1.3.0 Orion Edition
+shortVersionedName: OQARO Orion
+bootloaderEntryName: OQARO OS — Orion Edition
+productUrl: https://oqaro.dev/
+supportUrl: https://oqaro.dev/support
+knownIssuesUrl: https://oqaro.dev/issues
+releaseNotesUrl: https://oqaro.dev/

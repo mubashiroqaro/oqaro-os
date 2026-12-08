@@ -1,5 +1,5 @@
 NAME="OQARO OS"
-PRETTY_NAME="OQARO OS Developer Preview"
+PRETTY_NAME="OQARO OS — Orion Edition Developer Preview"
 ID=oqaro
 ID_LIKE=debian
 VERSION="1.3.0-cloud-preview"

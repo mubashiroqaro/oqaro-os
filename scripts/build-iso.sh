@@ -122,8 +122,7 @@ lb config \
  --keyring-packages debian-archive-keyring \
  --binary-images iso-hybrid \
  --bootloaders "$BOOTLOADERS" \
- --debian-installer live \
- --debian-installer-gui true \
+ --debian-installer false \
  --apt-recommends true \
  --iso-application "OQARO OS" \
  --iso-publisher "OQARO" \
@@ -206,7 +205,7 @@ if grep -q 'usr/sbin/policy-rc.d' <<<"$SQUASHFS_LISTING"; then
   exit 1
 fi
 rm -f "$WORK/filesystem-check.squashfs"
-bash "$ROOT/scripts/verify-iso.sh" "$TMP_TARGET"
+bash "$ROOT/scripts/verify-iso.sh" "$TMP_TARGET" "$ARCH"
 xorriso -indev "$TMP_TARGET" -report_el_torito plain
 
 echo "[9/9] Publish verified ISO and checksum"

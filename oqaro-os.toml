@@ -4,7 +4,7 @@ version = "1.3.0-cloud-preview"
 id = "oqaro"
 base = "Debian 13 (trixie)"
 kernel = "Linux"
-desktop = "OQARO Shell on KDE Plasma with custom SDDM greeter"
+desktop = "OQARO Orion Shell on KDE Plasma with custom SDDM greeter"
 release_channel = "cloud-preview"
 security_profile = "hardened-preview"
 
