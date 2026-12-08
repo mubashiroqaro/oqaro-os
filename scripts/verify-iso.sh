@@ -121,5 +121,6 @@ echo "The ISO filesystem, El Torito boot records and requested"
 echo "architecture-specific UEFI loader passed structural checks."
 echo
 echo "IMPORTANT: Structural verification does not prove that"
-echo "the operating system boots successfully. VM boot and"
-echo "installer acceptance testing are still required."
+echo "Boot testing is still required."
+echo "The operating system has not yet been proven to boot successfully."
+echo "VM boot and installer acceptance testing remain required."
