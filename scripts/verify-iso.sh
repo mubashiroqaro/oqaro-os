@@ -20,7 +20,7 @@ if [[ ! -s "$IMAGE" ]]; then
 fi
 
 # mdir inspects the FAT EFI System Partition embedded by Debian Live Build.
-for cmd in xorriso sha256sum grep mdir mktemp; do
+for cmd in xorriso sha256sum grep mdir mcopy mktemp; do
     command -v "$cmd" >/dev/null 2>&1 || {
         echo "ERROR: Required tool '$cmd' is missing." >&2
         exit 1
@@ -101,11 +101,21 @@ if [[ -n "$ARCH" ]]; then
     }
     echo "$EFI_LISTING"
 
-    if ! grep -Fqi "$EFI_LOADER" <<< "$EFI_LISTING"; then
+    # mdir formats FAT 8.3 filenames as separate name/extension columns
+    # (for example "bootx64  efi"), so text matching its display output is
+    # incorrect. Ask mtools to extract the exact case-insensitive FAT path.
+    EFI_LOADER_COPY="$EFI_TMP/$EFI_LOADER"
+    if ! mcopy -i "$EFI_IMAGE" "::/EFI/BOOT/$EFI_LOADER" "$EFI_LOADER_COPY" \
+        >"$EFI_TMP/loader-copy.log" 2>&1; then
         echo "ERROR: $ARCH UEFI loader $EFI_LOADER is missing from embedded EFI image." >&2
+        cat "$EFI_TMP/loader-copy.log" >&2
         exit 1
     fi
-    echo "FOUND: /EFI/BOOT/$EFI_LOADER (inside /boot/grub/efi.img)"
+    if [[ ! -s "$EFI_LOADER_COPY" ]]; then
+        echo "ERROR: Extracted $ARCH UEFI loader is empty." >&2
+        exit 1
+    fi
+    echo "FOUND: /EFI/BOOT/$EFI_LOADER (extracted from /boot/grub/efi.img)"
 fi
 
 echo
